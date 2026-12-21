@@ -967,35 +967,68 @@ export function SettlementModal({
     );
   }, [worker?.id, effectiveAllLoans]);
 
+  const settlementMonthKey = useMemo(() => {
+    const raw = settlementTypeTab === 'custom'
+      ? (customMonth || settlementDate || getCurrentYearMonth())
+      : (autoCutoffDate || settlementDate || getCurrentYearMonth());
+    return String(raw).slice(0, 7);
+  }, [settlementTypeTab, customMonth, autoCutoffDate, settlementDate]);
+
+  const isLoanDueForMonth = (loan, monthKey) => {
+    if (!loan?.startMonth) return true;
+    return String(loan.startMonth).slice(0, 7) <= String(monthKey || '').slice(0, 7);
+  };
+
+  const totalWorkerLoanRemaining = useMemo(() => {
+    return roundCurrency(
+      workerActiveLoans.reduce((sum, l) => sum + (Number(l.remainingBalance) || 0), 0),
+      currency
+    );
+  }, [workerActiveLoans, currency]);
+
+  const dueWorkerActiveLoans = useMemo(() => {
+    return workerActiveLoans.filter((l) => isLoanDueForMonth(l, settlementMonthKey));
+  }, [workerActiveLoans, settlementMonthKey]);
+
   const defaultSuggestedLoanInstallment = useMemo(() => {
-    return workerActiveLoans.reduce((sum, l) => {
-      const inst = Number(l.monthlyInstallment) || 0;
-      const rem = Number(l.remainingBalance) || 0;
-      return sum + Math.min(inst, rem);
-    }, 0);
-  }, [workerActiveLoans]);
+    const pool = dueWorkerActiveLoans.length > 0 ? dueWorkerActiveLoans : workerActiveLoans;
+    return roundCurrency(
+      pool.reduce((sum, l) => {
+        const inst = Number(l.monthlyInstallment) || 0;
+        const rem = Number(l.remainingBalance) || 0;
+        return sum + Math.min(inst > 0 ? inst : rem, rem);
+      }, 0),
+      currency
+    );
+  }, [dueWorkerActiveLoans, workerActiveLoans, currency]);
 
   const [deductLoanInstallment, setDeductLoanInstallment] = useState(true);
+  const [settleFullLoan, setSettleFullLoan] = useState(false);
   const [customLoanDeductionAmount, setCustomLoanDeductionAmount] = useState('');
 
-  // Sync loan deduction state when worker or active loans change
+  // Sync loan deduction state when worker, active loans, or settlement month change
   useEffect(() => {
     if (workerActiveLoans.length > 0) {
-      setDeductLoanInstallment(true);
+      const hasDueLoan = dueWorkerActiveLoans.length > 0;
+      setDeductLoanInstallment(hasDueLoan);
+      setSettleFullLoan(false);
       setCustomLoanDeductionAmount(String(defaultSuggestedLoanInstallment));
     } else {
       setDeductLoanInstallment(false);
+      setSettleFullLoan(false);
       setCustomLoanDeductionAmount('0');
     }
-  }, [worker?.id, workerActiveLoans.length, defaultSuggestedLoanInstallment]);
+  }, [worker?.id, workerActiveLoans.length, dueWorkerActiveLoans.length, defaultSuggestedLoanInstallment]);
 
   const effectiveLoanDeduction = useMemo(() => {
     if (settlementMode === 'group') return 0;
     if (!deductLoanInstallment || workerActiveLoans.length === 0) return 0;
+    if (settleFullLoan) return totalWorkerLoanRemaining;
     if (customLoanDeductionAmount === '') return defaultSuggestedLoanInstallment;
     const parsed = Number(normalizeDigits(customLoanDeductionAmount));
-    return isNaN(parsed) ? 0 : Math.max(0, parsed);
-  }, [settlementMode, deductLoanInstallment, workerActiveLoans.length, customLoanDeductionAmount, defaultSuggestedLoanInstallment]);
+    if (isNaN(parsed)) return 0;
+    return Math.min(Math.max(0, parsed), totalWorkerLoanRemaining);
+  }, [settlementMode, deductLoanInstallment, settleFullLoan, workerActiveLoans.length, customLoanDeductionAmount, defaultSuggestedLoanInstallment, totalWorkerLoanRemaining]);
 
   // Settlement Period Cutoff Date for Auto Mode
   const [autoCutoffDate, setAutoCutoffDate] = useState(() => {
@@ -1867,17 +1900,28 @@ export function SettlementModal({
         }
       }
 
-      // If loan installment was deducted, update worker loans
-      if (effectiveLoanDeduction > 0 && workerActiveLoans.length > 0 && markAsSettled) {
+      // If loan installment (or full loan) was deducted, update worker loans AND write loan_repayment ledger records
+      if (effectiveLoanDeduction > 0 && workerActiveLoans.length > 0) {
         let loanDeductionBudget = effectiveLoanDeduction;
         const updatedLoans = [];
-        for (const l of workerActiveLoans) {
+        const loanRepaymentPayments = [];
+        const orderedLoans = [...workerActiveLoans].sort((a, b) => {
+          const aDue = isLoanDueForMonth(a, settlementMonthKey) ? 0 : 1;
+          const bDue = isLoanDueForMonth(b, settlementMonthKey) ? 0 : 1;
+          if (aDue !== bDue) return aDue - bDue;
+          return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+        });
+
+        for (const l of orderedLoans) {
           if (loanDeductionBudget <= 0) break;
           const loanRem = Number(l.remainingBalance) || 0;
-          const toPay = Math.min(loanDeductionBudget, loanRem);
-          const newRem = Math.max(0, loanRem - toPay);
-          const newPaid = (Number(l.totalPaid) || 0) + toPay;
-          const newRemMonths = Math.max(0, (Number(l.remainingMonths) || 1) - 1);
+          if (loanRem <= 0) continue;
+          const toPay = roundCurrency(Math.min(loanDeductionBudget, loanRem), currency);
+          const newRem = roundCurrency(Math.max(0, loanRem - toPay), currency);
+          const newPaid = roundCurrency((Number(l.totalPaid) || 0) + toPay, currency);
+          const newRemMonths = newRem <= 0.001
+            ? 0
+            : Math.max(0, (Number(l.remainingMonths) || 1) - 1);
           const updatedLoan = {
             ...l,
             remainingBalance: newRem,
@@ -1887,11 +1931,47 @@ export function SettlementModal({
             updatedAt: now.toISOString()
           };
           updatedLoans.push(updatedLoan);
-          loanDeductionBudget -= toPay;
+
+          const repaymentVoucher = await generateNextVoucherNumber({ date: settlementDate, isDraft: true });
+          loanRepaymentPayments.push({
+            id: `pay_loanrep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            projectId: currentProject?.id || l.projectId || DEFAULT_PROJECT_ID,
+            userId: user?.id || null,
+            workerId: String(worker?.id || l.workerId),
+            workerName: worker?.name || l.workerName || '',
+            type: 'loan_repayment',
+            source: 'payroll_deduction',
+            loanId: l.id,
+            settlementReceiptId: settlementRecordId,
+            amount: toPay,
+            currency,
+            date: settlementDate,
+            time: now.toTimeString().slice(0, 5),
+            accountId: selectedAccountId || null,
+            accountName: financialAccounts.find((a) => a.id === selectedAccountId)?.name || '',
+            accountType: financialAccounts.find((a) => a.id === selectedAccountId)?.type || 'cash',
+            voucherNumber: repaymentVoucher,
+            status: 'draft',
+            approval_status: 'draft',
+            settlement_status: 'settled',
+            isSettled: true,
+            notes: newRem <= 0.001
+              ? (language === 'ku' ? 'پاکتاوی تەواوی قەرز لە ڕێگەی مووچە' : language === 'en' ? 'Full loan settlement deducted from payroll' : 'تسویه کامل وام از طریق کسر حقوق')
+              : (language === 'ku' ? 'داشکاندنی قیستی قەرز لە مووچە' : language === 'en' ? 'Loan installment deducted from payroll' : 'کسر قسط وام از حقوق'),
+            created_by: user?.id || 'admin',
+            createdAt: now.toISOString(),
+            updatedAt: now.toISOString()
+          });
+
+          loanDeductionBudget = roundCurrency(loanDeductionBudget - toPay, currency);
         }
+
         if (updatedLoans.length > 0) {
           await db.loans.bulkPut(updatedLoans);
           pushLoansLive(updatedLoans).catch(console.warn);
+        }
+        if (loanRepaymentPayments.length > 0) {
+          await db.payments.bulkPut(loanRepaymentPayments);
         }
       }
 
@@ -3097,23 +3177,73 @@ export function SettlementModal({
                           <CreditCard className="w-4 h-4" />
                         </div>
                       </div>
-                      <div className="mt-3">
+                      <div className="mt-2.5 space-y-2">
                         <div className="flex items-baseline gap-1">
                           <span className="text-lg sm:text-xl font-black text-indigo-700 dark:text-indigo-300 block font-mono">
                             {formatAmount(effectiveLoanDeduction, currency, numberFormat)}
                           </span>
                           <span className="text-xs font-bold text-indigo-600/70 dark:text-indigo-400/70">{getCurrencySymbol(currency, language)}</span>
                         </div>
-                        <div className="mt-2 flex items-center justify-between">
+                        <div className="text-[10px] font-bold text-indigo-600/80 dark:text-indigo-300/80">
+                          {language === 'ku' ? 'مانەوەی گشتی قەرز:' : language === 'en' ? 'Total loan balance:' : 'مانده کل وام:'}{' '}
+                          <span className="font-mono">{formatAmount(totalWorkerLoanRemaining, currency, numberFormat)}</span>
+                        </div>
+                        {dueWorkerActiveLoans.length === 0 && (
+                          <div className="text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-100/70 dark:bg-amber-950/50 px-2 py-0.5 rounded-lg">
+                            {language === 'ku' ? 'کاتی قیست نەهاتووە (هەڵبژاردەی دەستی)' : language === 'en' ? 'Not due yet (manual toggle)' : 'سررسید قسط نرسیده (انتخاب دستی)'}
+                          </div>
+                        )}
+                        <div className="space-y-1.5 pt-1 border-t border-indigo-200/60 dark:border-indigo-800/50">
                           <label className="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
                             <input
                               type="checkbox"
                               checked={deductLoanInstallment}
-                              onChange={(e) => setDeductLoanInstallment(e.target.checked)}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setDeductLoanInstallment(checked);
+                                if (!checked) setSettleFullLoan(false);
+                              }}
                               className="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300"
                             />
                             <span>{deductLoanInstallment ? c.deductLoanActiveTip : c.deductLoanInactiveTip}</span>
                           </label>
+                          {deductLoanInstallment && (
+                            <>
+                              <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                <input
+                                  type="checkbox"
+                                  checked={settleFullLoan}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setSettleFullLoan(checked);
+                                    if (checked) {
+                                      setCustomLoanDeductionAmount(String(totalWorkerLoanRemaining));
+                                    } else {
+                                      setCustomLoanDeductionAmount(String(defaultSuggestedLoanInstallment));
+                                    }
+                                  }}
+                                  className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
+                                />
+                                <span>
+                                  {language === 'ku'
+                                    ? 'پاکتاوی تەواوی قەرز (یەکجار)'
+                                    : language === 'en'
+                                    ? 'Settle full loan balance'
+                                    : 'تسویه کامل وام (یکجا)'}
+                                </span>
+                              </label>
+                              {!settleFullLoan && (
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  value={customLoanDeductionAmount}
+                                  onChange={(e) => setCustomLoanDeductionAmount(e.target.value.replace(/[^0-9.,۰-۹٠-٩]/g, ''))}
+                                  placeholder={String(defaultSuggestedLoanInstallment)}
+                                  className="w-full px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold bg-white/90 dark:bg-slate-900/90 border border-indigo-200 dark:border-indigo-700 text-indigo-900 dark:text-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                              )}
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

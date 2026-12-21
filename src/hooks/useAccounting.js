@@ -183,12 +183,13 @@ export function useAccounting(options = {}) {
           if (p.deletedAt) return false;
           const matchesProject = !p.projectId || p.projectId === projectId || projectId === DEFAULT_PROJECT_ID || projectWorkerIds.has(String(p.workerId));
           if (!matchesProject) return false;
-          // مساعده‌ها، پاداش‌ها/عیدی‌ها، وام‌ها و تسویه‌ها خروجی واقعی پول هستند
+          // مساعده‌ها، پاداش‌ها/عیدی‌ها، وام‌ها و تسویه‌ها خروجی واقعی پول هستند؛ بازپرداخت نقدی وام ورودی است
           const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
           const isBonus = p.type === 'bonus' || p.type === 'eid';
           const isLoan = p.type === 'loan' || p.type === 'loan_disbursement';
+          const isLoanRepayment = p.type === 'loan_repayment';
           const isSettlement = p.type === 'settlement' || p.type === 'Settlement' || p.status === 'settled' || p.settlement_status === 'settled' || Boolean(p.isSettled);
-          return isAdvance || isBonus || isSettlement || isLoan;
+          return isAdvance || isBonus || isSettlement || isLoan || isLoanRepayment;
         })
         .sort((a, b) => (b.date || b.createdAt || '').localeCompare(a.date || a.createdAt || ''));
     },
@@ -253,8 +254,9 @@ export function useAccounting(options = {}) {
         const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
         const isBonus = p.type === 'bonus' || p.type === 'eid';
         const isLoan = p.type === 'loan' || p.type === 'loan_disbursement';
+        const isLoanRepayment = p.type === 'loan_repayment';
         const isSettlement = p.type === 'settlement' || p.type === 'Settlement' || p.status === 'settled' || p.settlement_status === 'settled' || Boolean(p.isSettled);
-        return isAdvance || isBonus || isSettlement || isLoan;
+        return isAdvance || isBonus || isSettlement || isLoan || isLoanRepayment;
       });
     },
     [syncTick]
@@ -491,6 +493,36 @@ export function useAccounting(options = {}) {
 
         if (!entry.isGlobal && !isThisProject) return;
         if (entry.isGlobal && !hasAllProjectsAccess && !isThisProject) return;
+
+        const isLoanRepayment = p.type === 'loan_repayment';
+        if (isLoanRepayment) {
+          // Only off-cycle direct cash/bank loan repayments affect cash/bank balances (payroll deductions are already netted in the settlement outflow).
+          if (p.source !== 'direct_cash') return;
+          entry.totalInflow += amt;
+          entry.inflowsCount += 1;
+          if (isThisProject) entry.projectInflow += amt;
+          const workerName = p.workerName || workerMap.get(String(p.workerId)) || 'پرسنل';
+          entry.transactions.push({
+            id: p.id,
+            projectId: p.projectId || projectId,
+            rawDate: (p.date || p.createdAt || '').slice(0, 10),
+            time: p.time || (p.createdAt ? p.createdAt.slice(11, 16) : ''),
+            createdAt: p.createdAt || (p.date ? `${p.date}T00:00:00Z` : ''),
+            type: 'inflow',
+            category: 'loan_repayment',
+            categoryLabel: 'بازپرداخت وام پرسنلی',
+            title: `دریافت بازپرداخت وام از ${workerName}`,
+            description: p.notes || (p.referenceNumber ? `کد رهگیری: ${p.referenceNumber}` : ''),
+            personName: workerName,
+            inflowAmount: amt,
+            outflowAmount: 0,
+            amount: amt,
+            voucherNumber: p.voucherNumber || getDeterministicVoucher(p),
+            isSystem: true,
+            rawItem: p
+          });
+          return;
+        }
 
         entry.totalOutflow += amt;
         entry.outflowsCount += 1;
@@ -875,18 +907,20 @@ export function useAccounting(options = {}) {
       const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
       const isBonus = p.type === 'bonus' || p.type === 'eid';
       const isLoan = p.type === 'loan' || p.type === 'loan_disbursement';
+      const isLoanRepayment = p.type === 'loan_repayment';
+      if (isLoanRepayment && p.source !== 'direct_cash') return;
       const isContractPayment = p.type === 'contract_settlement_payment';
       const workerName = p.workerName || workerMap.get(String(p.workerId)) || (isContractPayment ? 'پیمانکار' : 'پرسنل');
       const acc = p.accountId ? accountMap.get(String(p.accountId)) : null;
-      const category = isContractPayment ? 'contract_payment' : (isBonus ? 'worker_bonus' : isAdvance ? 'advance_payment' : isLoan ? 'staff_loan' : 'worker_settlement');
-      const categoryLabel = isContractPayment ? 'پرداخت صورت‌وضعیت قرارداد' : (isBonus ? (p.bonusTitle || 'عیدی و پاداش پرسنل') : isAdvance ? 'مساعده پرسنل' : isLoan ? 'وام و تسهیلات پرسنلی' : 'تسویه دستمزد پرسنل');
-      const title = isContractPayment ? (p.notes || `پرداخت صورت‌وضعیت قرارداد به ${workerName}`) : (isBonus ? `پرداخت عیدی/پاداش به ${workerName}` : isAdvance ? `پرداخت مساعده به ${workerName}` : isLoan ? `اعطای وام پرسنلی به ${workerName}` : `تسویه حساب نهایی ${workerName}`);
+      const category = isLoanRepayment ? 'loan_repayment' : isContractPayment ? 'contract_payment' : (isBonus ? 'worker_bonus' : isAdvance ? 'advance_payment' : isLoan ? 'staff_loan' : 'worker_settlement');
+      const categoryLabel = isLoanRepayment ? 'بازپرداخت وام پرسنلی' : isContractPayment ? 'پرداخت صورت‌وضعیت قرارداد' : (isBonus ? (p.bonusTitle || 'عیدی و پاداش پرسنل') : isAdvance ? 'مساعده پرسنل' : isLoan ? 'وام و تسهیلات پرسنلی' : 'تسویه دستمزد پرسنل');
+      const title = isLoanRepayment ? `دریافت بازپرداخت وام از ${workerName}` : isContractPayment ? (p.notes || `پرداخت صورت‌وضعیت قرارداد به ${workerName}`) : (isBonus ? `پرداخت عیدی/پاداش به ${workerName}` : isAdvance ? `پرداخت مساعده به ${workerName}` : isLoan ? `اعطای وام پرسنلی به ${workerName}` : `تسویه حساب نهایی ${workerName}`);
 
       rawTransactions.push({
         id: p.id,
         rawDate: dateStr,
         createdAt: p.createdAt || `${dateStr}T00:00:00Z`,
-        type: 'outflow', // خروجی
+        type: isLoanRepayment ? 'inflow' : 'outflow',
         category,
         categoryLabel,
         isContractPayment,

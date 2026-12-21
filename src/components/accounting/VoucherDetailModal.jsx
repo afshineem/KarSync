@@ -736,6 +736,7 @@ export function VoucherDetailModal({
 
     let type = activeItem.type || (activeItem.inflowAmount ? 'inflow' : 'outflow');
     if (raw.type === 'loan_disbursement') type = 'outflow';
+    if (raw.type === 'loan_repayment') type = 'inflow';
 
     const title = activeItem.title || raw.title || raw.notes || 'سند مالی کارگاه';
     const description = activeItem.description || raw.description || raw.notes || '';

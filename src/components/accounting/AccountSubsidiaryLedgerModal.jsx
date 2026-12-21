@@ -691,6 +691,7 @@ export function AccountSubsidiaryLedgerModal({
       const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
       const isBonus = p.type === 'bonus' || p.type === 'eid';
       const isLoan = p.type === 'loan' || p.type === 'loan_disbursement';
+      const isLoanRepayment = p.type === 'loan_repayment';
 
       let cat = 'worker_settlement';
       let catLabel = txt.paySettlementCat;
@@ -713,6 +714,20 @@ export function AccountSubsidiaryLedgerModal({
         catLabel = txt.loanFacilityPill;
         evType = 'loan_facility';
         desc = p.notes || p.note || p.description || txt.loanFacilityDesc;
+      } else if (isLoanRepayment) {
+        const isDirectCash = p.source === 'direct_cash';
+        cat = 'loan_repayment';
+        catLabel = language === 'ku'
+          ? 'دانەوەی قەرز'
+          : language === 'en'
+          ? 'Loan Repayment'
+          : 'بازپرداخت وام';
+        evType = 'loan_repayment';
+        desc = p.notes || p.note || p.description || (
+          isDirectCash
+            ? (language === 'ku' ? 'دانەوەی نەقدی/بانکی قەرز' : language === 'en' ? 'Direct cash/bank loan repayment' : 'بازپرداخت نقدی/بانکی وام')
+            : (language === 'ku' ? 'داشکاندنی قیستی قەرز لە مووچە' : language === 'en' ? 'Loan installment deducted from payroll' : 'کسر قسط وام از حقوق')
+        );
       }
 
       combinedEvents.push({
@@ -726,7 +741,13 @@ export function AccountSubsidiaryLedgerModal({
         counterparty: entityData.name,
         type: evType,
         amount: Number(p.amount) || 0,
-        sourceLabel: isBonus ? txt.payBonusCat : isLoan ? txt.loanFacilityPill : txt.paySource,
+        sourceLabel: isBonus
+          ? txt.payBonusCat
+          : isLoan
+          ? txt.loanFacilityPill
+          : isLoanRepayment
+          ? (language === 'ku' ? 'دانەوەی قەرز' : language === 'en' ? 'Loan Repayment' : 'بازپرداخت وام')
+          : txt.paySource,
         voucherNumber: p.voucherNumber || (p.createdAt ? `T-${(p.createdAt || '').slice(2,4)}${(p.createdAt || '').slice(5,7)}${String(p.id || 1).padStart(3, '0')}` : `T-2611${String(p.id || 1).padStart(3, '0')}`),
         originalItem: p,
         createdAt: p.createdAt || p.date || ''
@@ -754,6 +775,8 @@ export function AccountSubsidiaryLedgerModal({
         ev.isBonus = true;
       } else if (ev.type === 'loan_facility') {
         ev.isLoanFacility = true;
+      } else if (ev.type === 'loan_repayment') {
+        ev.isLoanRepayment = true;
       } else if (ev.type === 'neutral_log') {
         ev.isNeutral = true;
       }
@@ -1590,6 +1613,10 @@ export function AccountSubsidiaryLedgerModal({
                               <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-sm" dir="ltr" title={txt.loanFacilityDesc}>
                                 ★ {formatAmount(tx.amount, effectiveCurrency)} ({txt.loanFacilityPill})
                               </span>
+                            ) : tx.type === 'loan_repayment' ? (
+                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm" dir="ltr" title={tx.description}>
+                                ↩ {formatAmount(tx.amount, effectiveCurrency)} ({language === 'ku' ? 'دانەوەی قەرز' : language === 'en' ? 'Loan Repay' : 'بازپرداخت وام'})
+                              </span>
                             ) : (
                               <span className="font-mono text-slate-400 text-xs">
                                 -
@@ -1772,6 +1799,10 @@ export function AccountSubsidiaryLedgerModal({
                                 ) : tx.type === 'loan_facility' ? (
                                   <span className="text-amber-600 dark:text-amber-400" title={txt.loanFacilityDesc}>
                                     ★ {formatAmount(tx.amount, effectiveCurrency)}
+                                  </span>
+                                ) : tx.type === 'loan_repayment' ? (
+                                  <span className="text-indigo-600 dark:text-indigo-400" title={tx.description}>
+                                    ↩ {formatAmount(tx.amount, effectiveCurrency)}
                                   </span>
                                 ) : (
                                   <span className="text-slate-300 dark:text-slate-600 font-normal">-</span>

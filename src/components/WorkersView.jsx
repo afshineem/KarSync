@@ -503,15 +503,16 @@ export function WorkersView() {
 
   const allLogs = useLiveQuery(() => db.attendanceLogs.toArray(), []) || [];
   const allPayments = useLiveQuery(() => db.payments.toArray(), []) || [];
+  const allLoans = useLiveQuery(async () => (db.loans ? db.loans.toArray() : []), []) || [];
 
   const workerFinancialsMap = useMemo(() => {
     const map = new Map();
     workers.forEach((w) => {
-      const fin = calculateWorkerFinancials(w, allLogs, allPayments, currency);
+      const fin = calculateWorkerFinancials(w, allLogs, allPayments, currency, allLoans);
       if (fin) map.set(w.id, fin);
     });
     return map;
-  }, [workers, allLogs, allPayments, currency]);
+  }, [workers, allLogs, allPayments, currency, allLoans]);
 
   // لیست‌های وضعیت چهارگانه
   const activeWorkersList = useMemo(() => {

@@ -3,8 +3,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useProject } from '../../context/ProjectContext';
-import { pushLoansLive, deleteLoanLive } from '../../services/realtimeSync';
-import { formatAmount, formatCurrency, getCurrencySymbol, formatDateDisplay, formatMonthWithYear } from '../../utils/formatters';
+import { pushLoansLive, pushPaymentsLive, deleteLoanLive } from '../../services/realtimeSync';
+import { generateNextVoucherNumber } from '../../services/voucherNumberService';
+import { useAuth } from '../../context/AuthContext';
+import { formatAmount, formatCurrency, getCurrencySymbol, formatDateDisplay, formatMonthWithYear, getTodayDateString, roundCurrency } from '../../utils/formatters';
+import { DualDatePicker } from '../DualDatePicker';
 import { 
   Calculator, 
   Coins, 
@@ -22,7 +25,8 @@ import {
   Check, 
   Calendar,
   Layers,
-  Sparkles
+  Sparkles,
+  Wallet
 } from 'lucide-react';
 import { VoucherBadge } from './VoucherBadge';
 
@@ -167,8 +171,10 @@ export function StaffLoansSection({ onOpenNewLoanModal }) {
   const { currentProject } = useProject();
   const currency = currentProject?.currency || 'IQD';
 
+  const { user } = useAuth();
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'settled' | 'paused'
   const [editingLoan, setEditingLoan] = useState(null);
+  const [repayingLoan, setRepayingLoan] = useState(null);
 
   // Live Query from db.loans
   const allLoans = useLiveQuery(
@@ -222,16 +228,8 @@ export function StaffLoansSection({ onOpenNewLoanModal }) {
     pushLoansLive().catch(console.warn);
   };
 
-  const handleEarlySettle = async (loan) => {
-    if (!window.confirm(c.earlySettleBtn + '?')) return;
-    await db.loans.update(loan.id, {
-      status: 'settled',
-      totalPaid: loan.totalRepayable,
-      remainingBalance: 0,
-      remainingMonths: 0,
-      updatedAt: new Date().toISOString()
-    });
-    pushLoansLive().catch(console.warn);
+  const handleEarlySettle = (loan) => {
+    setRepayingLoan(loan);
   };
 
   const handleDelete = async (loan) => {
@@ -586,6 +584,20 @@ export function StaffLoansSection({ onOpenNewLoanModal }) {
         />
       )}
 
+      {/* 6. Direct Loan Repayment / Settlement Modal */}
+      {repayingLoan && (
+        <RepayLoanModal
+          loan={repayingLoan}
+          currency={currency}
+          user={user}
+          currentProject={currentProject}
+          onClose={() => setRepayingLoan(null)}
+          onSuccess={() => {
+            setRepayingLoan(null);
+          }}
+        />
+      )}
+
     </div>
   );
 }
@@ -747,6 +759,310 @@ function RescheduleLoanModal({ loan, currency, onClose, onSuccess }) {
 
         </form>
 
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Direct / Off-Cycle Loan Repayment & Settlement Modal.
+ * Creates an official `loan_repayment` voucher in `db.payments` (source: 'direct_cash')
+ * so both the destination cash/bank account balance and the worker's subsidiary ledger update immediately.
+ */
+function RepayLoanModal({ loan, currency, user, currentProject, onClose, onSuccess }) {
+  const { language, direction, numberFormat } = useLanguage();
+  const maxRemaining = roundCurrency(Number(loan.remainingBalance) || 0, currency);
+
+  const tLocal = {
+    fa: {
+      title: 'ثبت بازپرداخت / تسویه وام',
+      subtitle: `پرسنل: ${loan.workerName || '—'}`,
+      remainingLabel: 'مانده بدهی فعلی:',
+      amountLabel: 'مبلغ بازپرداخت:',
+      fullBtn: 'کل مانده',
+      installmentBtn: 'یک قسط',
+      accountLabel: 'حساب / صندوق مقصد (واریز وجه):',
+      dateLabel: 'تاریخ دریافت:',
+      refLabel: 'کد رهگیری / شماره رسید (اختیاری):',
+      notesLabel: 'توضیحات:',
+      notesPlaceholder: 'مثلاً واریز نقدی بابت بازپرداخت وام',
+      cancel: 'انصراف',
+      submit: 'ثبت سند بازپرداخت',
+      invalidAmount: 'مبلغ باید بیشتر از صفر و حداکثر برابر مانده بدهی باشد.',
+      noAccount: 'لطفاً حساب یا صندوق مقصد را انتخاب کنید.'
+    },
+    ku: {
+      title: 'تۆمارکردنی دانەوە / پاکتاوی قەرز',
+      subtitle: `کارمەند: ${loan.workerName || '—'}`,
+      remainingLabel: 'مانەوەی قەرزی ئێستا:',
+      amountLabel: 'بڕی دانەوە:',
+      fullBtn: 'هەموو مانەوەکە',
+      installmentBtn: 'یەک قیست',
+      accountLabel: 'هەژمار / سندوقی مەبەست (وەرگرتنی پارە):',
+      dateLabel: 'بەرواری وەرگرتن:',
+      refLabel: 'کۆدی بەدواداچوون / ژمارەی وەسڵ (ئارەزوومەندانە):',
+      notesLabel: 'تێبینی:',
+      notesPlaceholder: 'بۆ نموونە دانەوەی نەقدی قەرز',
+      cancel: 'هەڵوەشاندنەوە',
+      submit: 'تۆمارکردنی وەسڵی دانەوە',
+      invalidAmount: 'بڕ دەبێت لە سفر زیاتر بێت و لە مانەوەی قەرز زیاتر نەبێت.',
+      noAccount: 'تکایە هەژمار یان سندوقی مەبەست هەڵبژێرە.'
+    },
+    en: {
+      title: 'Record Loan Repayment / Settlement',
+      subtitle: `Staff: ${loan.workerName || '—'}`,
+      remainingLabel: 'Current Remaining Balance:',
+      amountLabel: 'Repayment Amount:',
+      fullBtn: 'Full Balance',
+      installmentBtn: 'One Installment',
+      accountLabel: 'Destination Account (Cash / Bank Inflow):',
+      dateLabel: 'Payment Date:',
+      refLabel: 'Reference / Receipt No. (optional):',
+      notesLabel: 'Notes:',
+      notesPlaceholder: 'e.g. Direct cash repayment for loan',
+      cancel: 'Cancel',
+      submit: 'Save Repayment Voucher',
+      invalidAmount: 'Amount must be greater than zero and cannot exceed the remaining balance.',
+      noAccount: 'Please select a destination account.'
+    }
+  }[language === 'ku' ? 'ku' : language === 'en' ? 'en' : 'fa'];
+
+  const accounts = useLiveQuery(
+    async () => {
+      if (!db.financialAccounts) return [];
+      const list = await db.financialAccounts.toArray();
+      return list.filter((a) => !a.deletedAt && a.status !== 'deleted');
+    },
+    []
+  ) || [];
+
+  const [amount, setAmount] = useState(String(maxRemaining));
+  const [date, setDate] = useState(getTodayDateString());
+  const [accountId, setAccountId] = useState('');
+  const [referenceNumber, setReferenceNumber] = useState('');
+  const [notes, setNotes] = useState('');
+  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const effectiveAccountId = accountId || accounts[0]?.id || '';
+
+  const normalizeNum = (val) => {
+    const clean = String(val || '')
+      .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+      .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+      .replace(/[^0-9.]/g, '');
+    return parseFloat(clean) || 0;
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    const payAmount = roundCurrency(normalizeNum(amount), currency);
+    if (payAmount <= 0 || payAmount > maxRemaining + 0.001) {
+      setError(tLocal.invalidAmount);
+      return;
+    }
+
+    const chosenAccount = accounts.find((a) => String(a.id) === String(effectiveAccountId));
+    if (!chosenAccount && accounts.length > 0) {
+      setError(tLocal.noAccount);
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const now = new Date();
+      const clampedPay = Math.min(payAmount, maxRemaining);
+      const newRem = roundCurrency(Math.max(0, maxRemaining - clampedPay), currency);
+      const newPaid = roundCurrency((Number(loan.totalPaid) || 0) + clampedPay, currency);
+      const newRemMonths = newRem <= 0.001 ? 0 : Math.max(0, (Number(loan.remainingMonths) || 1) - 1);
+      const voucherNumber = await generateNextVoucherNumber({ date, isDraft: true });
+
+      const repaymentRecord = {
+        id: `pay_loanrep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        projectId: currentProject?.id || loan.projectId || 'default',
+        userId: user?.id || null,
+        workerId: String(loan.workerId),
+        workerName: loan.workerName || '',
+        type: 'loan_repayment',
+        source: 'direct_cash',
+        loanId: loan.id,
+        amount: clampedPay,
+        currency,
+        date,
+        time: now.toTimeString().slice(0, 5),
+        accountId: chosenAccount?.id || null,
+        accountName: chosenAccount?.name || '',
+        accountType: chosenAccount?.type || 'cash',
+        referenceNumber: referenceNumber.trim() || null,
+        bankTrackingCode: referenceNumber.trim() || null,
+        voucherNumber,
+        status: 'draft',
+        approval_status: 'draft',
+        settlement_status: 'settled',
+        isSettled: true,
+        notes: notes.trim() || (
+          newRem <= 0.001
+            ? (language === 'ku' ? 'پاکتاوی نەقدی/بانکی تەواوی قەرز' : language === 'en' ? 'Direct cash/bank full loan settlement' : 'تسویه کامل نقدی/بانکی وام')
+            : (language === 'ku' ? 'دانەوەی نەقدی/بانکی بەشێک لە قەرز' : language === 'en' ? 'Direct cash/bank partial loan repayment' : 'بازپرداخت نقدی/بانکی بخشی از وام')
+        ),
+        created_by: user?.id || 'admin',
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString()
+      };
+
+      await db.payments.add(repaymentRecord);
+      await db.loans.update(loan.id, {
+        totalPaid: newPaid,
+        remainingBalance: newRem,
+        remainingMonths: newRemMonths,
+        status: newRem <= 0.001 ? 'settled' : loan.status,
+        updatedAt: now.toISOString()
+      });
+
+      pushLoansLive().catch(console.warn);
+      pushPaymentsLive().catch(console.warn);
+      onSuccess();
+    } catch (err) {
+      setError(err?.message || 'Error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        dir={direction}
+        className="w-full max-w-lg rounded-3xl overflow-hidden bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.18),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+      >
+        <div className="px-5 py-4 border-b border-white/50 dark:border-slate-800 flex items-center justify-between bg-white/40 dark:bg-slate-900/40">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <Wallet className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">{tLocal.title}</h3>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tLocal.subtitle}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl text-slate-500 hover:bg-white/60 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{tLocal.remainingLabel}</span>
+            <span className="text-base font-black font-mono text-indigo-700 dark:text-indigo-300">
+              {formatCurrency(maxRemaining, currency, numberFormat)}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">{tLocal.amountLabel}</label>
+              <div className="flex items-center gap-1.5">
+                {Number(loan.monthlyInstallment) > 0 && Number(loan.monthlyInstallment) < maxRemaining && (
+                  <button
+                    type="button"
+                    onClick={() => setAmount(String(roundCurrency(Number(loan.monthlyInstallment), currency)))}
+                    className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-200 cursor-pointer transition-all"
+                  >
+                    {tLocal.installmentBtn}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAmount(String(maxRemaining))}
+                  className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 cursor-pointer transition-all"
+                >
+                  {tLocal.fullBtn}
+                </button>
+              </div>
+            </div>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm font-mono font-black rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">{tLocal.accountLabel}</label>
+              <select
+                value={effectiveAccountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs font-bold rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>{acc.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-200">{tLocal.dateLabel}</label>
+              <DualDatePicker value={date} onChange={setDate} accentColor="emerald" />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-200">{tLocal.refLabel}</label>
+            <input
+              type="text"
+              value={referenceNumber}
+              onChange={(e) => setReferenceNumber(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs font-mono rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-200">{tLocal.notesLabel}</label>
+            <textarea
+              rows="2"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={tLocal.notesPlaceholder}
+              className="w-full px-3.5 py-2 text-xs rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          {error && (
+            <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs font-bold text-rose-700 dark:text-rose-300">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/50 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              {tLocal.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-5 py-2 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/25 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+            >
+              {tLocal.submit}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

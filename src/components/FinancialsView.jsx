@@ -1875,6 +1875,27 @@ export function FinancialsView() {
                       </div>
                     </div>
 
+                    {wf.totalLoanRemaining > 0 && (
+                      <div className="px-3 py-2 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {language === 'ku'
+                              ? 'قەرزی چالاک'
+                              : language === 'en'
+                              ? 'Active Loan'
+                              : 'وام فعال'}
+                          </span>
+                        </span>
+                        <span className="font-mono font-bold text-indigo-800 dark:text-indigo-200 text-end">
+                          {wf.suggestedLoanDeduction > 0
+                            ? `${language === 'ku' ? 'قیست' : language === 'en' ? 'Inst.' : 'قسط'}: ${formatAmount(wf.suggestedLoanDeduction, currency)} • `
+                            : ''}
+                          {language === 'ku' ? 'ماوە' : language === 'en' ? 'Rem.' : 'مانده'}: {formatAmount(wf.totalLoanRemaining, currency)}
+                        </span>
+                      </div>
+                    )}
+
                     {/* Footer: Due Amount & Actions */}
                     <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                       <div>
