@@ -989,7 +989,7 @@ export function NotificationProvider({ children }) {
               language === 'fa'
                 ? 'اعلان‌های سیستم‌عامل و مرورگر برای کارگاه شما فعال شد.'
                 : 'Browser notifications are now active for your workspace.',
-            icon: '/karsync-icon.png'
+            icon: '/karsync-icon-192.png'
           });
         } catch (_) {}
         return true;
@@ -1056,7 +1056,7 @@ export function NotificationProvider({ children }) {
             language === 'fa'
               ? 'ارتباط سیستم اعلان KarSync با مرورگر برقرار است.'
               : 'KarSync notification test successful.',
-          icon: '/karsync-icon.png'
+          icon: '/karsync-icon-192.png'
         });
       } catch (_) {}
     }

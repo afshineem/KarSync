@@ -654,7 +654,7 @@ export function LoginView({ theme, toggleTheme }) {
         {/* Mini Brand Pill */}
         <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
           <img
-            src="/karsync-icon.png"
+            src="/karsync-icon-192.png"
             alt="KarSync"
             className="w-6 h-6 object-contain drop-shadow-xs"
           />
@@ -735,7 +735,7 @@ export function LoginView({ theme, toggleTheme }) {
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md p-2 flex items-center justify-center shadow-lg">
                     <img
-                      src="/karsync-logo.png"
+                      src="/karsync-icon-192.png"
                       alt="KarSync"
                       className="w-full h-full object-contain"
                     />

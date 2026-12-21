@@ -136,7 +136,7 @@ export function SettingsModal({
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center flex-shrink-0">
               <img 
-                src="/karsync-icon.png" 
+                src="/karsync-icon-192.png" 
                 alt="KarSync" 
                 className="w-full h-full object-contain drop-shadow-sm transition-transform" 
               />

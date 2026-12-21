@@ -1,58 +1,78 @@
 import { runEmergencyCleanup } from "./db/migration_fix.js";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import { AuthProvider, useAuth, RBACProvider, usePermissions } from './context/AuthContext';
 import { ProjectProvider, useProject } from './context/ProjectContext';
 import { db, seedInitialDataIfEmpty, reconcileSettlementEpochs, migrateClosedTransactionsToCashBox } from './db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Navbar } from './components/Navbar';
-import { DashboardView } from './components/DashboardView';
-import { PersonnelHubView } from './components/PersonnelHubView';
-import { CounterpartiesView } from './components/CounterpartiesView';
-import { CalendarReportsView } from './components/CalendarReportsView';
-import { FinancialsView } from './components/FinancialsView';
-import { ExpensesView, AddExpenseModal } from './components/ExpensesView';
-import { AccountingView } from './components/AccountingView';
-import { FinanceAndAccountingView } from './components/FinanceAndAccountingView';
-import { SettlementModal } from './components/SettlementModal';
-import { DailyLoggingModal, FloatingActionButton } from './components/DailyLoggingModal';
-import { BackupModal } from './components/BackupModal';
+import { FloatingActionButton } from './components/FloatingActionButton';
 import { checkAndRunAutoBackup } from './db/backup';
-import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { AboutModal } from './components/AboutModal';
-import { WorkersModal } from './components/WorkersModal';
-import { AddWorkerModal } from './components/AddWorkerModal';
-import { CounterpartiesModal } from './components/CounterpartiesModal';
-import { LoginView } from './components/LoginView';
-import { WorkerViewPortal } from './components/WorkerViewPortal';
-import { WorkerLinkLoginScreen } from './components/WorkerLinkLoginScreen';
-import { OnboardingModal } from './components/OnboardingModal';
-import { NewProjectModal } from './components/NewProjectModal';
-import { ProjectSettingsModal } from './components/ProjectSettingsModal';
-import { WorkerProfileModal } from './components/WorkerProfileModal';
-import GlobalSettingsModal from './components/GlobalSettingsModal';
 import { performSyncUnified, getSyncConfig } from './services/syncService';
 import { initRealtimeSync, pushLogsLive, pushPaymentsLive, pushAllExpensesToCloud } from './services/realtimeSync';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { LockScreenModal } from './components/LockScreenModal';
-import { InstallPwaModal } from './components/InstallPwaModal';
-import { ProductTour } from './components/ProductTour';
-import { FloatingSetupChecklist } from './components/FloatingSetupChecklist';
-import OperationsView from './components/OperationsView';
-import { SubsidiarySearchModal } from './components/accounting/SubsidiarySearchModal';
-import { AccountSubsidiaryLedgerModal } from './components/accounting/AccountSubsidiaryLedgerModal';
-import { VoucherDetailModal } from './components/accounting/VoucherDetailModal';
-import AttendanceAiAssistantModal from './components/AttendanceAiAssistantModal';
 import { autoBackfillAllVouchers } from './services/voucherNumberService';
 import { NotificationProvider } from './context/NotificationContext';
 import { ToastContainer } from './components/ToastContainer';
 import { isSuperAdminRoute } from './services/superAdminService';
-import { SuperAdminPortal } from './components/admin/SuperAdminPortal';
-import { PremiumUpgradeLockScreen } from './components/common/PremiumUpgradeLockScreen';
 import { ShieldAlert, ExternalLink } from 'lucide-react';
 
+const lazyNamed = (importer, exportName) =>
+  lazy(() => importer().then((m) => ({ default: m[exportName] })));
+
+// Lazy-loaded primary views & portals
+const DashboardView = lazyNamed(() => import('./components/DashboardView'), 'DashboardView');
+const CounterpartiesView = lazyNamed(() => import('./components/CounterpartiesView'), 'CounterpartiesView');
+const CalendarReportsView = lazyNamed(() => import('./components/CalendarReportsView'), 'CalendarReportsView');
+const ExpensesView = lazyNamed(() => import('./components/ExpensesView'), 'ExpensesView');
+const FinanceAndAccountingView = lazyNamed(() => import('./components/FinanceAndAccountingView'), 'FinanceAndAccountingView');
+const OperationsView = lazy(() => import('./components/OperationsView'));
+const LoginView = lazyNamed(() => import('./components/LoginView'), 'LoginView');
+const WorkerViewPortal = lazyNamed(() => import('./components/WorkerViewPortal'), 'WorkerViewPortal');
+const WorkerLinkLoginScreen = lazyNamed(() => import('./components/WorkerLinkLoginScreen'), 'WorkerLinkLoginScreen');
+const SuperAdminPortal = lazyNamed(() => import('./components/admin/SuperAdminPortal'), 'SuperAdminPortal');
+const PremiumUpgradeLockScreen = lazyNamed(() => import('./components/common/PremiumUpgradeLockScreen'), 'PremiumUpgradeLockScreen');
+
+// Lazy-loaded modals & overlays (only downloaded when opened)
+const AddExpenseModal = lazyNamed(() => import('./components/AddExpenseModal'), 'AddExpenseModal');
+const SettlementModal = lazyNamed(() => import('./components/SettlementModal'), 'SettlementModal');
+const DailyLoggingModal = lazyNamed(() => import('./components/DailyLoggingModal'), 'DailyLoggingModal');
+const BackupModal = lazyNamed(() => import('./components/BackupModal'), 'BackupModal');
+const ChangePasswordModal = lazyNamed(() => import('./components/ChangePasswordModal'), 'ChangePasswordModal');
+const AboutModal = lazyNamed(() => import('./components/AboutModal'), 'AboutModal');
+const WorkersModal = lazyNamed(() => import('./components/WorkersModal'), 'WorkersModal');
+const AddWorkerModal = lazyNamed(() => import('./components/AddWorkerModal'), 'AddWorkerModal');
+const CounterpartiesModal = lazyNamed(() => import('./components/CounterpartiesModal'), 'CounterpartiesModal');
+const OnboardingModal = lazyNamed(() => import('./components/OnboardingModal'), 'OnboardingModal');
+const NewProjectModal = lazyNamed(() => import('./components/NewProjectModal'), 'NewProjectModal');
+const ProjectSettingsModal = lazyNamed(() => import('./components/ProjectSettingsModal'), 'ProjectSettingsModal');
+const WorkerProfileModal = lazyNamed(() => import('./components/WorkerProfileModal'), 'WorkerProfileModal');
+const GlobalSettingsModal = lazy(() => import('./components/GlobalSettingsModal'));
+const LockScreenModal = lazyNamed(() => import('./components/LockScreenModal'), 'LockScreenModal');
+const InstallPwaModal = lazyNamed(() => import('./components/InstallPwaModal'), 'InstallPwaModal');
+const ProductTour = lazyNamed(() => import('./components/ProductTour'), 'ProductTour');
+const FloatingSetupChecklist = lazyNamed(() => import('./components/FloatingSetupChecklist'), 'FloatingSetupChecklist');
+const SubsidiarySearchModal = lazyNamed(() => import('./components/accounting/SubsidiarySearchModal'), 'SubsidiarySearchModal');
+const AccountSubsidiaryLedgerModal = lazyNamed(() => import('./components/accounting/AccountSubsidiaryLedgerModal'), 'AccountSubsidiaryLedgerModal');
+const VoucherDetailModal = lazyNamed(() => import('./components/accounting/VoucherDetailModal'), 'VoucherDetailModal');
+const AttendanceAiAssistantModal = lazy(() => import('./components/AttendanceAiAssistantModal'));
+
+function ViewFallback({ fullscreen = false }) {
+  return (
+    <div
+      className={
+        fullscreen
+          ? 'min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center'
+          : 'min-h-[45vh] flex items-center justify-center'
+      }
+    >
+      <div className="w-8 h-8 rounded-full border-2 border-primary/25 border-t-primary animate-spin" />
+    </div>
+  );
+}
+
 function AppContent() {
-  const { user, isAdmin, isWorker, onboardingCompleted, linkLogin, retryLinkLogin, dismissLinkLogin, logout } = useAuth();
+  const { user, isAdmin, isWorker, isScreenLocked, onboardingCompleted, linkLogin, retryLinkLogin, dismissLinkLogin, logout } = useAuth();
   const { hasPermission, currentUser } = usePermissions();
   const { language, numberFormat } = useLanguage();
   const planTier = (currentUser?.plan_tier === 'premium' || user?.plan_tier === 'premium') 
@@ -63,6 +83,8 @@ function AppContent() {
     currentProject,
     profileWorkerId, 
     closeWorkerProfile,
+    isNewProjectModalOpen,
+    isProjectSettingsModalOpen,
     isGlobalSettingsOpen,
     globalSettingsTab,
     openGlobalSettings,
@@ -230,11 +252,11 @@ function AppContent() {
     return () => window.removeEventListener('karsync-start-tour', handleStartTour);
   }, []);
 
-  // Live queries for quick modals
-  const allWorkers = useLiveQuery(() => db.workers.toArray()) || [];
-  const allGroups = useLiveQuery(() => db.groups.toArray()) || [];
-  const allLogs = useLiveQuery(() => db.attendanceLogs.toArray()) || [];
-  const allPayments = useLiveQuery(() => db.payments.toArray()) || [];
+  // Live queries only subscribed when quick SettlementModal is open (prevents root re-renders on every DB write)
+  const allWorkers = useLiveQuery(() => (isSettlementModalOpen ? db.workers.toArray() : []), [isSettlementModalOpen]) || [];
+  const allGroups = useLiveQuery(() => (isSettlementModalOpen ? db.groups.toArray() : []), [isSettlementModalOpen]) || [];
+  const allLogs = useLiveQuery(() => (isSettlementModalOpen ? db.attendanceLogs.toArray() : []), [isSettlementModalOpen]) || [];
+  const allPayments = useLiveQuery(() => (isSettlementModalOpen ? db.payments.toArray() : []), [isSettlementModalOpen]) || [];
 
   const handleOpenLoggingModal = (dateStr) => {
     if (!hasPermission('attendance.write')) return;
@@ -467,24 +489,34 @@ function AppContent() {
   // 0. Personal link / QR code in progress (or failed): never flash the login page
   if (linkLogin && linkLogin.status !== 'idle') {
     return (
-      <WorkerLinkLoginScreen
-        status={linkLogin.status}
-        error={linkLogin.error}
-        detail={linkLogin.detail}
-        onRetry={retryLinkLogin}
-        onDismiss={dismissLinkLogin}
-      />
+      <Suspense fallback={<ViewFallback fullscreen />}>
+        <WorkerLinkLoginScreen
+          status={linkLogin.status}
+          error={linkLogin.error}
+          detail={linkLogin.detail}
+          onRetry={retryLinkLogin}
+          onDismiss={dismissLinkLogin}
+        />
+      </Suspense>
     );
   }
 
   // 1. If not authenticated, render Login Screen
   if (!user) {
-    return <LoginView theme={theme} toggleTheme={toggleTheme} />;
+    return (
+      <Suspense fallback={<ViewFallback fullscreen />}>
+        <LoginView theme={theme} toggleTheme={toggleTheme} />
+      </Suspense>
+    );
   }
 
   // 2. If logged in as Worker, render Dedicated Read-Only Worker Portal
   if (isWorker) {
-    return <WorkerViewPortal theme={theme} toggleTheme={toggleTheme} />;
+    return (
+      <Suspense fallback={<ViewFallback fullscreen />}>
+        <WorkerViewPortal theme={theme} toggleTheme={toggleTheme} />
+      </Suspense>
+    );
   }
 
   // 3. If Admin/Staff, render Full Workshop Management Application
@@ -493,7 +525,9 @@ function AppContent() {
       
       {/* SaaS First-time Onboarding Wizard */}
       {isAdmin && !onboardingCompleted && (
-        <OnboardingModal />
+        <Suspense fallback={null}>
+          <OnboardingModal />
+        </Suspense>
       )}
 
       {/* Top Navigation */}
@@ -511,44 +545,46 @@ function AppContent() {
 
       {/* Main Content View */}
       <main key={numberFormat} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-        {activeTab === 'dashboard' && canViewDashboard && (
-          <DashboardView
-            onOpenLoggingModal={handleOpenLoggingModal}
-            setActiveTab={setActiveTab}
-          />
-        )}
+        <Suspense fallback={<ViewFallback />}>
+          {activeTab === 'dashboard' && canViewDashboard && (
+            <DashboardView
+              onOpenLoggingModal={handleOpenLoggingModal}
+              setActiveTab={setActiveTab}
+            />
+          )}
 
-        {(activeTab === 'workers' || activeTab === 'reports' || activeTab === 'calendar') && canViewAttendance && (
-          <CalendarReportsView
-            onOpenLoggingModal={handleOpenLoggingModal}
-            navTarget={personnelNav}
-            onNavConsumed={() => setPersonnelNav(null)}
-          />
-        )}
+          {(activeTab === 'workers' || activeTab === 'reports' || activeTab === 'calendar') && canViewAttendance && (
+            <CalendarReportsView
+              onOpenLoggingModal={handleOpenLoggingModal}
+              navTarget={personnelNav}
+              onNavConsumed={() => setPersonnelNav(null)}
+            />
+          )}
 
-        {activeTab === 'operations' && (canViewExpenses || canViewAccounting) && (
-          <OperationsView />
-        )}
+          {activeTab === 'operations' && (canViewExpenses || canViewAccounting) && (
+            <OperationsView />
+          )}
 
-        {activeTab === 'counterparties' && canViewAccounting && (
-          <CounterpartiesView />
-        )}
+          {activeTab === 'counterparties' && canViewAccounting && (
+            <CounterpartiesView />
+          )}
 
-        {activeTab === 'expenses' && canViewExpenses && (
-          isPremium ? (
-            <ExpensesView />
-          ) : (
-            <PremiumUpgradeLockScreen tab="expenses" onBack={() => setActiveTab('dashboard')} />
-          )
-        )}
+          {activeTab === 'expenses' && canViewExpenses && (
+            isPremium ? (
+              <ExpensesView />
+            ) : (
+              <PremiumUpgradeLockScreen tab="expenses" onBack={() => setActiveTab('dashboard')} />
+            )
+          )}
 
-        {(activeTab === 'accounting' || activeTab === 'financials' || activeTab === 'settlements') && canViewAccounting && (
-          isPremium ? (
-            <FinanceAndAccountingView initialSubTab="payroll" />
-          ) : (
-            <PremiumUpgradeLockScreen tab="accounting" onBack={() => setActiveTab('dashboard')} />
-          )
-        )}
+          {(activeTab === 'accounting' || activeTab === 'financials' || activeTab === 'settlements') && canViewAccounting && (
+            isPremium ? (
+              <FinanceAndAccountingView initialSubTab="payroll" />
+            ) : (
+              <PremiumUpgradeLockScreen tab="accounting" onBack={() => setActiveTab('dashboard')} />
+            )
+          )}
+        </Suspense>
       </main>
 
       {/* Persistent Multi-Action Floating Action Button (FAB) */}
@@ -567,168 +603,193 @@ function AppContent() {
         }}
       />
 
-      {/* Quick Settlement Modal */}
-      {isSettlementModalOpen && hasPermission('settlement.manage') && (
-        <SettlementModal
-          isOpen={isSettlementModalOpen}
-          onClose={() => {
-            setIsSettlementModalOpen(false);
-            setSettlementWorker(null);
-          }}
-          worker={settlementWorker}
-          allWorkers={allWorkers}
-          allGroups={allGroups}
-          allLogs={allLogs}
-          allPayments={allPayments}
-          onSelectWorker={(w) => setSettlementWorker(w)}
-        />
-      )}
+      {/* Lazy-Loaded Modals (chunks fetched & mounted strictly on demand) */}
+      <Suspense fallback={null}>
+        {/* Quick Settlement Modal */}
+        {isSettlementModalOpen && hasPermission('settlement.manage') && (
+          <SettlementModal
+            isOpen={isSettlementModalOpen}
+            onClose={() => {
+              setIsSettlementModalOpen(false);
+              setSettlementWorker(null);
+            }}
+            worker={settlementWorker}
+            allWorkers={allWorkers}
+            allGroups={allGroups}
+            allLogs={allLogs}
+            allPayments={allPayments}
+            onSelectWorker={(w) => setSettlementWorker(w)}
+          />
+        )}
 
-      {/* Quick Add / Edit Expense Modal */}
-      {isExpenseModalOpen && hasPermission('expenses.manage') && (
-        <AddExpenseModal
-          expenseToEdit={expenseToEdit}
-          onClose={() => {
-            setIsExpenseModalOpen(false);
-            setExpenseToEdit(null);
-          }}
-        />
-      )}
+        {/* Quick Add / Edit Expense Modal */}
+        {isExpenseModalOpen && hasPermission('expenses.manage') && (
+          <AddExpenseModal
+            expenseToEdit={expenseToEdit}
+            onClose={() => {
+              setIsExpenseModalOpen(false);
+              setExpenseToEdit(null);
+            }}
+          />
+        )}
 
-      {/* Daily Attendance Logging Modal */}
-      {hasPermission('attendance.write') && (
-        <DailyLoggingModal
-          isOpen={isLoggingModalOpen}
-          initialDate={loggingModalDate}
-          onClose={() => {
-            setIsLoggingModalOpen(false);
-            setLoggingModalDate(null);
-          }}
-        />
-      )}
+        {/* Daily Attendance Logging Modal */}
+        {isLoggingModalOpen && hasPermission('attendance.write') && (
+          <DailyLoggingModal
+            isOpen={isLoggingModalOpen}
+            initialDate={loggingModalDate}
+            onClose={() => {
+              setIsLoggingModalOpen(false);
+              setLoggingModalDate(null);
+            }}
+          />
+        )}
 
-      {/* New Project Modal */}
-      <NewProjectModal />
+        {/* New Project Modal */}
+        {isNewProjectModalOpen && <NewProjectModal />}
 
-      {/* Legacy Project Settings Modal (Fallback) */}
-      <ProjectSettingsModal />
+        {/* Legacy Project Settings Modal (Fallback) */}
+        {isProjectSettingsModalOpen && <ProjectSettingsModal />}
 
-      {/* Master Global Settings Hub Modal */}
-      {isGlobalSettingsOpen && (
-        <GlobalSettingsModal
-          isOpen={isGlobalSettingsOpen}
-          initialTab={globalSettingsTab}
-          onClose={closeGlobalSettings}
-        />
-      )}
+        {/* Master Global Settings Hub Modal */}
+        {isGlobalSettingsOpen && (
+          <GlobalSettingsModal
+            isOpen={isGlobalSettingsOpen}
+            initialTab={globalSettingsTab}
+            onClose={closeGlobalSettings}
+          />
+        )}
 
-      {/* Database Backup & Restore Modal */}
-      <BackupModal
-        isOpen={isBackupModalOpen}
-        onClose={() => setIsBackupModalOpen(false)}
-      />
+        {/* Database Backup & Restore Modal */}
+        {isBackupModalOpen && (
+          <BackupModal
+            isOpen={isBackupModalOpen}
+            onClose={() => setIsBackupModalOpen(false)}
+          />
+        )}
 
-      {/* Admin Change Password Modal */}
-      <ChangePasswordModal
-        isOpen={isChangePasswordModalOpen}
-        onClose={() => setIsChangePasswordModalOpen(false)}
-      />
+        {/* Admin Change Password Modal */}
+        {isChangePasswordModalOpen && (
+          <ChangePasswordModal
+            isOpen={isChangePasswordModalOpen}
+            onClose={() => setIsChangePasswordModalOpen(false)}
+          />
+        )}
 
-      {/* Dedicated About Modal */}
-      <AboutModal
-        isOpen={isAboutModalOpen}
-        onClose={() => setIsAboutModalOpen(false)}
-      />
+        {/* Dedicated About Modal */}
+        {isAboutModalOpen && (
+          <AboutModal
+            isOpen={isAboutModalOpen}
+            onClose={() => setIsAboutModalOpen(false)}
+          />
+        )}
 
-      {/* Global Comprehensive Worker Profile Modal */}
-      {profileWorkerId && (
-        <WorkerProfileModal
-          workerId={profileWorkerId}
-          isOpen={Boolean(profileWorkerId)}
-          onClose={closeWorkerProfile}
-        />
-      )}
+        {/* Global Comprehensive Worker Profile Modal */}
+        {profileWorkerId && (
+          <WorkerProfileModal
+            workerId={profileWorkerId}
+            isOpen={Boolean(profileWorkerId)}
+            onClose={closeWorkerProfile}
+          />
+        )}
 
-      {/* Auto-Lock Screen Inactivity Protection Modal */}
-      <LockScreenModal />
+        {/* Auto-Lock Screen Inactivity Protection Modal */}
+        {isScreenLocked && <LockScreenModal />}
 
-      {/* PWA Direct Installation & Guidance Modal */}
-      <InstallPwaModal
-        isOpen={isInstallModalOpen}
-        onClose={() => setIsInstallModalOpen(false)}
-      />
+        {/* PWA Direct Installation & Guidance Modal */}
+        {isInstallModalOpen && (
+          <InstallPwaModal
+            isOpen={isInstallModalOpen}
+            onClose={() => setIsInstallModalOpen(false)}
+          />
+        )}
 
-      {/* Interactive 5-Step Product Tour */}
-      <ProductTour
-        isOpen={isProductTourOpen}
-        onClose={() => setIsProductTourOpen(false)}
-      />
+        {/* Interactive 5-Step Product Tour */}
+        {isProductTourOpen && (
+          <ProductTour
+            isOpen={isProductTourOpen}
+            onClose={() => setIsProductTourOpen(false)}
+          />
+        )}
 
-      {/* Global Subsidiary Search Modal (Shift+M) */}
-      <SubsidiarySearchModal
-        isOpen={isSubsidiarySearchOpen}
-        onClose={() => setIsSubsidiarySearchOpen(false)}
-        onSelectAccount={(account) => {
-          setSelectedLedgerEntity({ type: 'account', data: account });
-        }}
-        onSelectWorker={(worker) => {
-          setSelectedLedgerEntity({ type: 'worker', data: worker });
-        }}
-        language={language}
-      />
+        {/* Global Subsidiary Search Modal (Shift+M) */}
+        {isSubsidiarySearchOpen && (
+          <SubsidiarySearchModal
+            isOpen={isSubsidiarySearchOpen}
+            onClose={() => setIsSubsidiarySearchOpen(false)}
+            onSelectAccount={(account) => {
+              setSelectedLedgerEntity({ type: 'account', data: account });
+            }}
+            onSelectWorker={(worker) => {
+              setSelectedLedgerEntity({ type: 'worker', data: worker });
+            }}
+            language={language}
+          />
+        )}
 
-      {/* Global Dedicated Account / Worker Subsidiary Ledger Fullscreen Modal */}
-      {selectedLedgerEntity && (
-        <AccountSubsidiaryLedgerModal
-          isOpen={Boolean(selectedLedgerEntity)}
-          entity={selectedLedgerEntity}
-          currency={currentProject?.currency || currentProject?.base_currency}
-          onSelectEntity={(newEntity) => setSelectedLedgerEntity(newEntity)}
-          onClose={() => setSelectedLedgerEntity(null)}
-          language={language}
-        />
-      )}
+        {/* Global Dedicated Account / Worker Subsidiary Ledger Fullscreen Modal */}
+        {selectedLedgerEntity && (
+          <AccountSubsidiaryLedgerModal
+            isOpen={Boolean(selectedLedgerEntity)}
+            entity={selectedLedgerEntity}
+            currency={currentProject?.currency || currentProject?.base_currency}
+            onSelectEntity={(newEntity) => setSelectedLedgerEntity(newEntity)}
+            onClose={() => setSelectedLedgerEntity(null)}
+            language={language}
+          />
+        )}
 
-      {/* Global Fullscreen Workers & Personnel Modal (Shift+P) */}
-      <WorkersModal
-        isOpen={isWorkersModalOpen}
-        onClose={() => setIsWorkersModalOpen(false)}
-      />
+        {/* Global Fullscreen Workers & Personnel Modal (Shift+P) */}
+        {isWorkersModalOpen && (
+          <WorkersModal
+            isOpen={isWorkersModalOpen}
+            onClose={() => setIsWorkersModalOpen(false)}
+          />
+        )}
 
-      {/* Global Add/Create Worker Modal (Shift+W) */}
-      <AddWorkerModal
-        isOpen={isAddWorkerModalOpen}
-        onClose={() => setIsAddWorkerModalOpen(false)}
-      />
+        {/* Global Add/Create Worker Modal (Shift+W) */}
+        {isAddWorkerModalOpen && (
+          <AddWorkerModal
+            isOpen={isAddWorkerModalOpen}
+            onClose={() => setIsAddWorkerModalOpen(false)}
+          />
+        )}
 
-      {/* Global Fullscreen Counterparties Modal (Shift+C) */}
-      <CounterpartiesModal
-        isOpen={isCounterpartiesModalOpen}
-        onClose={() => setIsCounterpartiesModalOpen(false)}
-      />
+        {/* Global Fullscreen Counterparties Modal (Shift+C) */}
+        {isCounterpartiesModalOpen && (
+          <CounterpartiesModal
+            isOpen={isCounterpartiesModalOpen}
+            onClose={() => setIsCounterpartiesModalOpen(false)}
+          />
+        )}
 
-      {/* Official Financial Voucher Detail & Slip Modal */}
-      <VoucherDetailModal
-        isOpen={isVoucherModalOpen}
-        onClose={() => {
-          setIsVoucherModalOpen(false);
-          setSelectedVoucherForModal(null);
-          setSelectedVoucherNumberForModal(null);
-        }}
-        voucher={selectedVoucherForModal}
-        voucherNumber={selectedVoucherNumberForModal}
-      />
+        {/* Official Financial Voucher Detail & Slip Modal */}
+        {isVoucherModalOpen && (
+          <VoucherDetailModal
+            isOpen={isVoucherModalOpen}
+            onClose={() => {
+              setIsVoucherModalOpen(false);
+              setSelectedVoucherForModal(null);
+              setSelectedVoucherNumberForModal(null);
+            }}
+            voucher={selectedVoucherForModal}
+            voucherNumber={selectedVoucherNumberForModal}
+          />
+        )}
 
-      {/* Global KarSync AI Chatbot Assistant */}
-      <AttendanceAiAssistantModal
-        isOpen={isAiAssistantOpen}
-        onClose={() => setIsAiAssistantOpen(false)}
-      />
+        {/* Global KarSync AI Chatbot Assistant */}
+        {isAiAssistantOpen && (
+          <AttendanceAiAssistantModal
+            isOpen={isAiAssistantOpen}
+            onClose={() => setIsAiAssistantOpen(false)}
+          />
+        )}
 
-      {/* Floating Setup Checklist Widget */}
-      {isAdmin && (
-        <FloatingSetupChecklist />
-      )}
+        {/* Floating Setup Checklist Widget */}
+        {isAdmin && (
+          <FloatingSetupChecklist />
+        )}
+      </Suspense>
 
       {/* Workshop Suspended Lock Screen */}
       {user?.is_suspended && (
@@ -799,7 +860,9 @@ export default function App() {
     return (
       <ErrorBoundary>
         <LanguageProvider>
-          <SuperAdminPortal />
+          <Suspense fallback={<ViewFallback fullscreen />}>
+            <SuperAdminPortal />
+          </Suspense>
         </LanguageProvider>
       </ErrorBoundary>
     );

@@ -1,14 +1,12 @@
-const CACHE_NAME = 'karsync-cache-v43';
+const CACHE_NAME = 'karsync-cache-v44';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/manifest.json',
   '/karsync-icon.png',
   '/karsync-icon-192.png',
-  '/karsync-logo.png',
   '/karsync-icon.png?v=3',
   '/karsync-icon-192.png?v=3',
-  '/karsync-logo.png?v=3',
   '/fonts/NotoSansArabic.woff2',
   '/fonts/Exo2-Regular.woff2'
 ];

@@ -1787,7 +1787,7 @@ export function WorkerViewPortal({ theme, toggleTheme }) {
             <div className="flex items-center gap-2.5 flex-shrink-0">
               <div className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center flex-shrink-0">
                 <img
-                  src="/karsync-icon.png"
+                  src="/karsync-icon-192.png"
                   alt="KarSync"
                   className="w-full h-full object-contain drop-shadow-sm"
                 />

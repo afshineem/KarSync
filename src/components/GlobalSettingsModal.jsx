@@ -2656,7 +2656,7 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
               <div className="space-y-6 max-w-xl text-center mx-auto py-4 animate-in fade-in duration-150">
                 <div className="w-16 h-16 mx-auto flex items-center justify-center flex-shrink-0">
                   <img
-                    src="/karsync-icon.png"
+                    src="/karsync-icon-192.png"
                     alt="KarSync"
                     className="w-full h-full object-contain drop-shadow-md"
                   />

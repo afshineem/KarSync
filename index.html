@@ -2,7 +2,7 @@
 <html lang="ku" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob: https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://generativelanguage.googleapis.com https://accounts.google.com https://apis.google.com https://www.googleapis.com https://oauth2.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob: https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://generativelanguage.googleapis.com https://accounts.google.com https://apis.google.com https://www.googleapis.com https://oauth2.googleapis.com; frame-src 'self' https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self';" />
     <meta http-equiv="X-Content-Type-Options" content="nosniff" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,21 +13,16 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>KarSync | سیستم مدیریت و تسویه حساب کارگاه</title>
     
-    <link rel="icon" type="image/png" sizes="192x192" href="./karsync-icon-192.png?v=3" />
-    <link rel="icon" type="image/png" sizes="512x512" href="./karsync-icon.png?v=3" />
-    <link rel="apple-touch-icon" href="./karsync-icon.png?v=3" />
-    <link rel="apple-touch-icon" sizes="192x192" href="./karsync-icon-192.png?v=3" />
-    <link rel="apple-touch-icon" sizes="512x512" href="./karsync-icon.png?v=3" />
-    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/karsync-icon-192.png?v=3" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/karsync-icon.png?v=3" />
+    <link rel="apple-touch-icon" href="/karsync-icon.png?v=3" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/karsync-icon-192.png?v=3" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/karsync-icon.png?v=3" />
+    <link rel="manifest" href="/manifest.json" />
 
-    <!-- Preload local fonts for instant render -->
-    <link rel="preload" href="./fonts/NotoSansArabic.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="./fonts/Exo2-Regular.woff2" as="font" type="font/woff2" crossorigin>
-
-    <!-- Google Fonts: Noto Sans Arabic, Exo 2, Inter & Vazirmatn -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@300;400;500;600;700;800;900&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Preload local variable fonts (Noto Sans Arabic & Exo 2, weights 100-900) for instant offline render -->
+    <link rel="preload" href="/fonts/NotoSansArabic.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/Exo2-Regular.woff2" as="font" type="font/woff2" crossorigin>
 
     <style>
       @keyframes karsyncPulse {
@@ -110,8 +105,8 @@
   </head>
   <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-sky-500 selection:text-white">
     <div id="root">
-      <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; background-color: #0f172a; color: #f8fafc; font-family: 'Noto Sans Arabic', 'Vazirmatn', system-ui, sans-serif;">
-        <img src="./karsync-logo.png?v=3" alt="KarSync" style="width: 80px; height: 80px; object-fit: contain; animation: karsyncPulse 1.8s ease-in-out infinite;" />
+      <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; background-color: #0f172a; color: #f8fafc; font-family: 'Noto Sans Arabic', system-ui, sans-serif;">
+        <img src="/karsync-icon-192.png?v=3" alt="KarSync" width="80" height="80" style="width: 80px; height: 80px; object-fit: contain; animation: karsyncPulse 1.8s ease-in-out infinite;" />
         <h1 style="margin-top: 14px; font-size: 19px; font-weight: 800; letter-spacing: -0.025em; color: #ffffff;">KarSync</h1>
       </div>
     </div>
@@ -136,8 +131,7 @@
           });
 
           window.addEventListener('load', () => {
-            navigator.serviceWorker.register('./sw.js').then((reg) => {
-              console.log('PWA ServiceWorker registered with scope:', reg.scope);
+            navigator.serviceWorker.register('/sw.js').then((reg) => {
               reg.update().catch(() => {});
             }).catch((err) => {
               console.warn('PWA ServiceWorker registration failed:', err);

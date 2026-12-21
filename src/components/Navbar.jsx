@@ -1,4 +1,3 @@
-import { logAuditAction, getSafeAuthContext } from "../services/auditLogger";
 import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth, usePermissions } from '../context/AuthContext';
@@ -118,35 +117,6 @@ export function Navbar({
     ? rawNavItems
     : [{ id: 'dashboard', label: c.dashboard, icon: LayoutDashboard }];
 
-  useEffect(() => {
-    console.log("ALL LOCAL STORAGE KEYS:", Object.keys(localStorage));
-    console.log("workshop_auth_session:", localStorage.getItem('workshop_auth_session'));
-    console.log("workshop_admin_auth:", localStorage.getItem('workshop_admin_auth'));
-    console.log("karsync_active_project_id:", localStorage.getItem('karsync_active_project_id'));
-    
-    // Also log Dexie contents
-    import('../db/db').then(({ db }) => {
-        db.current_session.toArray().then(sessions => {
-            console.log("DEXIE current_session:", sessions);
-        });
-        db.workspaces.toArray().then(ws => {
-            console.log("DEXIE workspaces:", ws);
-        });
-    });
-  }, []);
-
-  const handleTestLog = async () => {
-    const safeAuth = await getSafeAuthContext();
-    await logAuditAction({
-      actionType: 'SYSTEM_INIT',
-      entityType: 'TEST',
-      workspaceId: safeAuth.workspaceId,
-      userId: safeAuth.userId,
-      userName: safeAuth.userName,
-      details: { message: 'Test from Navbar' }
-    });
-  };
-
   return (
     <>
       {/* Top Navbar */}
@@ -161,7 +131,7 @@ export function Navbar({
             <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
               <div className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center flex-shrink-0">
                 <img 
-                  src="/karsync-icon.png" 
+                  src="/karsync-icon-192.png" 
                   alt="KarSync" 
                   className="w-full h-full object-contain drop-shadow-sm transition-transform duration-200 hover:scale-105" 
                 />
