@@ -959,6 +959,22 @@ export function SettlementModal({
     return details?.days?.[details.days.length - 1]?.dateStr || '';
   }, [calendarType, language]);
 
+  // Settlement Period Cutoff Date for Auto Mode
+  const [autoCutoffDate, setAutoCutoffDate] = useState(() => {
+    const today = new Date();
+    // If today is early in month (day <= 7), default to end of previous month
+    if (today.getDate() <= 7) {
+      const y = today.getFullYear();
+      const m = today.getMonth();
+      const d = new Date(y, m, 0);
+      const py = d.getFullYear();
+      const pm = d.getMonth() + 1;
+      const pday = d.getDate();
+      return `${py}-${String(pm).padStart(2, '0')}-${String(pday).padStart(2, '0')}`;
+    }
+    return getTodayDateString();
+  });
+
   // Active loans for the current worker
   const workerActiveLoans = useMemo(() => {
     if (!worker?.id || !effectiveAllLoans) return [];
@@ -969,10 +985,10 @@ export function SettlementModal({
 
   const settlementMonthKey = useMemo(() => {
     const raw = settlementTypeTab === 'custom'
-      ? (customMonth || settlementDate || getCurrentYearMonth())
-      : (autoCutoffDate || settlementDate || getCurrentYearMonth());
+      ? (month || getCurrentYearMonth())
+      : (autoCutoffDate || month || getCurrentYearMonth());
     return String(raw).slice(0, 7);
-  }, [settlementTypeTab, customMonth, autoCutoffDate, settlementDate]);
+  }, [settlementTypeTab, autoCutoffDate, month]);
 
   const isLoanDueForMonth = (loan, monthKey) => {
     if (!loan?.startMonth) return true;
@@ -1029,22 +1045,6 @@ export function SettlementModal({
     if (isNaN(parsed)) return 0;
     return Math.min(Math.max(0, parsed), totalWorkerLoanRemaining);
   }, [settlementMode, deductLoanInstallment, settleFullLoan, workerActiveLoans.length, customLoanDeductionAmount, defaultSuggestedLoanInstallment, totalWorkerLoanRemaining]);
-
-  // Settlement Period Cutoff Date for Auto Mode
-  const [autoCutoffDate, setAutoCutoffDate] = useState(() => {
-    const today = new Date();
-    // If today is early in month (day <= 7), default to end of previous month
-    if (today.getDate() <= 7) {
-      const y = today.getFullYear();
-      const m = today.getMonth();
-      const d = new Date(y, m, 0);
-      const py = d.getFullYear();
-      const pm = d.getMonth() + 1;
-      const pday = d.getDate();
-      return `${py}-${String(pm).padStart(2, '0')}-${String(pday).padStart(2, '0')}`;
-    }
-    return getTodayDateString();
-  });
 
   // Filtered Auto Mode calculations respecting the period cutoff date (autoCutoffDate)
   const autoPeriodIndividualCalculations = useMemo(() => {
