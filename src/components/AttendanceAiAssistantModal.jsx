@@ -408,7 +408,7 @@ export default function AttendanceAiAssistantModal({ isOpen, onClose }) {
     } catch (err) {
       console.error('[KarSync AI Chat Error]', err);
       const errMsg =
-        err?.message === 'MISSING_API_KEY'
+        err?.message === 'MISSING_API_KEY' || err?.message === 'SERVER_KEY_NOT_CONFIGURED'
           ? copy.missingKeyError
           : err?.message === 'MODEL_OVERLOADED'
           ? copy.overloadedError

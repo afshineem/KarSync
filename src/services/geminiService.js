@@ -8,6 +8,7 @@ import {
 import { getGeminiToolDeclarations, executeAiDatabaseTool } from './aiDatabaseTools';
 
 const STORAGE_KEY = 'karsync_gemini_api_key';
+const AI_PROXY_ENDPOINT = '/api/ai';
 const DEFAULT_MODELS = [
   'gemini-2.5-flash-lite',
   'gemini-2.5-flash',
@@ -15,9 +16,6 @@ const DEFAULT_MODELS = [
   'gemini-2.0-flash-lite',
   'gemini-flash-latest'
 ];
-const BUILTIN_GEMINI_KEY = typeof atob === 'function'
-  ? atob('QVEuQWI4Uk42SmlHTE92T3hxTUJ5UUZDUGJJSTlSVzhiTmJXMm4yWTRCc01UR2tsR29kbFE=')
-  : '';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -27,10 +25,12 @@ const JALALI_MONTH_NAMES_FA = [
 ];
 
 /**
- * Retrieves the currently active Gemini API Key from localStorage, environment variables, or core built-in key.
+ * Retrieves an optional user-provided or local-dev Gemini API key.
+ * In production, requests are routed through the secure server-side proxy (/api/ai)
+ * so the master GEMINI_API_KEY is never exposed in the browser bundle.
  */
 export function getGeminiApiKey() {
-  const localKey = localStorage.getItem(STORAGE_KEY);
+  const localKey = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
   if (localKey && localKey.trim()) {
     return localKey.trim();
   }
@@ -38,11 +38,11 @@ export function getGeminiApiKey() {
   if (envKey && envKey.trim()) {
     return envKey.trim();
   }
-  return BUILTIN_GEMINI_KEY;
+  return '';
 }
 
 /**
- * Saves the Gemini API Key to local browser storage.
+ * Saves an optional custom Gemini API Key to local browser storage.
  */
 export function saveGeminiApiKey(key) {
   if (!key || !key.trim()) {
@@ -53,10 +53,10 @@ export function saveGeminiApiKey(key) {
 }
 
 /**
- * Checks if a Gemini API Key is configured.
+ * Checks if AI is available (always true when backed by /api/ai serverless proxy or custom key).
  */
 export function isGeminiConfigured() {
-  return Boolean(getGeminiApiKey());
+  return true;
 }
 
 function isTransientDemandError(status, msg = '') {
@@ -76,17 +76,12 @@ function isTransientDemandError(status, msg = '') {
 }
 
 /**
- * Low-level call to Gemini REST API with native Function Calling support,
- * multi-family model fallback, and brief exponential backoff on demand spikes.
+ * Low-level call to Gemini via secure /api/ai proxy (or optional direct custom key),
+ * with native Function Calling, multi-family model fallback, and brief backoff on demand spikes.
  */
 async function callGeminiRaw({ contents, systemInstruction = '', tools = null, modelIndex = 0, retryRound = 0 }) {
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    throw new Error('MISSING_API_KEY');
-  }
-
+  const customApiKey = getGeminiApiKey();
   const model = DEFAULT_MODELS[modelIndex] || DEFAULT_MODELS[0];
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const requestBody = {
     contents,
@@ -106,17 +101,30 @@ async function callGeminiRaw({ contents, systemInstruction = '', tools = null, m
     requestBody.tools = [{ functionDeclarations: tools }];
   }
 
+  const useDirectApi = Boolean(customApiKey);
+  const url = useDirectApi
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(customApiKey)}`
+    : AI_PROXY_ENDPOINT;
+
+  const payloadToSend = useDirectApi ? requestBody : { model, ...requestBody };
+
   const res = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify(requestBody)
+    body: JSON.stringify(payloadToSend)
   });
 
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
+    const errCode = errData.error?.code || '';
     const errMsg = errData.error?.message || `HTTP ${res.status}`;
+
+    if (errCode === 'SERVER_KEY_NOT_CONFIGURED') {
+      throw new Error('SERVER_KEY_NOT_CONFIGURED');
+    }
+
     const isTransient = isTransientDemandError(res.status, errMsg);
     const shouldFallback = res.status === 404 || res.status === 400 || isTransient;
 

@@ -2174,7 +2174,7 @@ export function RBACProvider({ children }) {
           localStorage.removeItem('workshop_admin_auth');
           
           alert("حساب کاربری شما توسط مدیر غیرفعال شد یا نشست شما منقضی گردید.");
-          window.location.href = '/login';
+          window.location.href = '/';
         } else {
           // Update local state, AuthContext, and Dexie
           setCurrentUser(newData);

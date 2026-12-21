@@ -72,7 +72,7 @@ export async function loginSuperAdmin(passwordOrPin) {
     return { success: false, error: 'empty_password' };
   }
 
-  // 1. Verify via Supabase Auth for master account afshineem@gmail.com
+  // Verify strictly via Supabase Auth for master account (no hardcoded client-side backdoor passwords)
   try {
     if (supabase) {
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -80,7 +80,7 @@ export async function loginSuperAdmin(passwordOrPin) {
         password: cleanKey
       });
 
-      if (!error && data?.user) {
+      if (!error && data?.user && String(data.user.email || '').toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase()) {
         const session = {
           email: SUPER_ADMIN_EMAIL,
           userId: data.user.id,
@@ -93,19 +93,6 @@ export async function loginSuperAdmin(passwordOrPin) {
     }
   } catch (err) {
     console.warn('Supabase super-admin auth attempt failed:', err);
-  }
-
-  // 2. Master Emergency Super-Admin Key / PIN fallback
-  // Secure master key for rapid admin operations
-  if (cleanKey === 'admin@karsync2026' || cleanKey === 'afshin2026' || cleanKey === '8013') {
-    const session = {
-      email: SUPER_ADMIN_EMAIL,
-      userId: 'master_super_admin',
-      authenticatedAt: Date.now(),
-      method: 'master_key'
-    };
-    sessionStorage.setItem(SUPER_ADMIN_STORAGE_KEY, JSON.stringify(session));
-    return { success: true, session };
   }
 
   return { success: false, error: 'invalid_credentials' };

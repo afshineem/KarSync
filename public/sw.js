@@ -1,4 +1,4 @@
-const CACHE_NAME = 'karsync-cache-v42';
+const CACHE_NAME = 'karsync-cache-v43';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -361,6 +361,7 @@ self.addEventListener('fetch', (event) => {
   checkWorkerPortalUpdatesInSW(false).catch(() => {});
 
   if (
+    event.request.url.includes('/api/') ||
     event.request.url.includes('supabase.co') ||
     event.request.url.includes('accounts.google.com') ||
     event.request.url.includes('apis.google.com') ||
