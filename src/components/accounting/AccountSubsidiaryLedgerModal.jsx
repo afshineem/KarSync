@@ -14,7 +14,9 @@ import {
   formatFullDateWithWeekday, 
   getCurrentYearMonth, 
   shiftCalendarMonth, 
-  isDateInMonth 
+  isDateInMonth,
+  gregorianToJalali,
+  isJalaliCalendar
 } from '../../utils/formatters';
 import { useAccounting } from '../../hooks/useAccounting';
 import { useAuth } from '../../context/AuthContext';
@@ -46,7 +48,9 @@ import {
   Scale,
   FileText,
   Globe,
-  Lock
+  Lock,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 /**
@@ -467,6 +471,10 @@ export function AccountSubsidiaryLedgerModal({
 
   // استیت سورت زمانی دوطرفه: پیش‌فرض جدیدترین در بالا
   const [sortDirection, setSortDirection] = useState('desc');
+  const [expandedAttendanceMonths, setExpandedAttendanceMonths] = useState({});
+  const toggleMonthExpanded = useCallback((key) => {
+    setExpandedAttendanceMonths((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   // استیت حالت نمایش در موبایل
   const [mobileViewMode, setMobileViewMode] = useState(() => {
@@ -649,40 +657,120 @@ export function AccountSubsidiaryLedgerModal({
 
     const combinedEvents = [];
 
-    // الف) کارکردها (حضور روزانه / اضافه‌کاری / دستمزد روزانه)
-    workerLogs.forEach((l) => {
-      const pay = getLogPay(l);
-      const otH = Math.max(0, Number(l.overtimeHours) || 0);
-
-      let catLabel = l.type === 'half' ? txt.wageHalf : l.type === 'hourly' ? txt.wageHourly : txt.wageDaily;
-      let desc = l.note || txt.wageDesc(l.hours, l.overtimeHours);
-      let evType = 'inflow';
-
-      if (isMonthly) {
-        if (pay > 0) {
-          evType = 'inflow';
-          catLabel = otH > 0 ? (txt.wageHourly || 'اضافه‌کاری') : txt.wageDaily;
-          desc = l.note || (language === 'ku' ? `سەعاتی زیادەکاری: ${otH} کاتژمێر` : language === 'en' ? `Overtime: ${otH} hrs` : `اضافه‌کاری: ${otH} ساعت`);
-        } else {
-          evType = 'neutral_log';
-          catLabel = txt.fixedSalaryPresence;
-          desc = l.note || txt.fixedSalaryPresence;
+    // الف) تجمیع کارکردهای روزانه به‌صورت یک ردیف خلاصه به‌ازای هر ماه (همراه با جزئیات روزبه‌روز قابل باز شدن)
+    const useJalali = isJalaliCalendar(calendarType, language);
+    const getMonthBucketKey = (dateStr) => {
+      const clean = String(dateStr || '').slice(0, 10);
+      if (!clean) return 'unknown';
+      if (useJalali) {
+        const j = gregorianToJalali(clean);
+        if (j && j.jy && j.jm) {
+          return `${j.jy}-${String(j.jm).padStart(2, '0')}`;
         }
       }
+      return clean.slice(0, 7);
+    };
+
+    const monthGroups = new Map();
+    workerLogs.forEach((l) => {
+      const rawDate = String(l.date || '').slice(0, 10);
+      const bucketKey = getMonthBucketKey(rawDate);
+      if (!monthGroups.has(bucketKey)) {
+        monthGroups.set(bucketKey, []);
+      }
+      monthGroups.get(bucketKey).push(l);
+    });
+
+    monthGroups.forEach((logsInMonth, bucketKey) => {
+      const sortedLogs = [...logsInMonth].sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+      const firstDate = sortedLogs[0]?.date || '';
+      const lastDate = sortedLogs[sortedLogs.length - 1]?.date || '';
+
+      let totalMonthPay = 0;
+      let totalOtHours = 0;
+      let totalDaysEquiv = 0;
+      let activeDaysCount = 0;
+
+      const childLogs = sortedLogs.map((l) => {
+        const pay = getLogPay(l);
+        const otH = Math.max(0, Number(l.overtimeHours) || 0);
+        totalMonthPay += pay;
+        totalOtHours += otH;
+        if (l.type === 'full' || l.type === 'present') {
+          totalDaysEquiv += 1;
+          activeDaysCount += 1;
+        } else if (l.type === 'half') {
+          totalDaysEquiv += 0.5;
+          activeDaysCount += 1;
+        } else if (l.type === 'hourly') {
+          activeDaysCount += 1;
+        }
+
+        const typeLabel = isMonthly
+          ? (pay > 0 ? (otH > 0 ? (txt.wageHourly || 'اضافه‌کاری') : txt.wageDaily) : txt.fixedSalaryPresence)
+          : (l.type === 'half' ? txt.wageHalf : l.type === 'hourly' ? txt.wageHourly : txt.wageDaily);
+
+        return {
+          id: l.id,
+          date: l.date || '',
+          type: l.type,
+          typeLabel,
+          otHours: otH,
+          amount: pay,
+          note: l.note || ''
+        };
+      });
+
+      const firstLabel = firstDate ? formatDateDisplay(firstDate, language, numberFormat, calendarType) : '—';
+      const lastLabel = lastDate ? formatDateDisplay(lastDate, language, numberFormat, calendarType) : '—';
+      const sameDay = firstDate && lastDate && firstDate === lastDate;
+      const daysDisplay = Number.isInteger(totalDaysEquiv) ? totalDaysEquiv : totalDaysEquiv.toFixed(1);
+      const otDisplay = totalOtHours > 0 ? (Number.isInteger(totalOtHours) ? totalOtHours : totalOtHours.toFixed(1)) : null;
+
+      let rangeDesc = '';
+      if (language === 'ku') {
+        const rangePart = sameDay ? `لە ${firstLabel}` : `لە ${firstLabel} تا ${lastLabel}`;
+        const otPart = otDisplay ? ` + ${otDisplay} کاتژمێر زیادەکاری` : '';
+        rangeDesc = isMonthly && totalMonthPay <= 0
+          ? `ئامادەبوون ${rangePart} (${activeDaysCount} ڕۆژ)`
+          : `کۆی کارکرد ${rangePart} (${daysDisplay} ڕۆژ${otPart})`;
+      } else if (language === 'en') {
+        const rangePart = sameDay ? `on ${firstLabel}` : `from ${firstLabel} to ${lastLabel}`;
+        const otPart = otDisplay ? ` + ${otDisplay}h OT` : '';
+        rangeDesc = isMonthly && totalMonthPay <= 0
+          ? `Attendance ${rangePart} (${activeDaysCount} days)`
+          : `Total work ${rangePart} (${daysDisplay} days${otPart})`;
+      } else {
+        const rangePart = sameDay ? `در تاریخ ${firstLabel}` : `از ${firstLabel} تا ${lastLabel}`;
+        const otPart = otDisplay ? ` + ${otDisplay} ساعت اضافه‌کاری` : '';
+        rangeDesc = isMonthly && totalMonthPay <= 0
+          ? `حضور ${rangePart} (${activeDaysCount} روز)`
+          : `مجموع کارکرد ${rangePart} (${daysDisplay} روز${otPart})`;
+      }
+
+      const evType = isMonthly && totalMonthPay <= 0 ? 'neutral_log' : 'inflow';
+      const catLabel = isMonthly && totalMonthPay <= 0
+        ? txt.fixedSalaryPresence
+        : (language === 'ku' ? 'کارکردی مانگانە' : language === 'en' ? 'Monthly Attendance' : 'کارکرد ماهانه');
 
       combinedEvents.push({
-        id: `log_${l.id}`,
-        rawDate: l.date || '',
-        date: l.date || '',
+        id: `att_month_${bucketKey}`,
+        monthKey: bucketKey,
+        isAttendanceSummary: true,
+        startDate: firstDate,
+        endDate: lastDate,
+        rawDate: lastDate,
+        date: lastDate,
         time: '',
-        category: isMonthly ? (pay > 0 ? 'attendance_wage' : 'attendance_presence') : 'attendance_wage',
+        category: isMonthly && totalMonthPay <= 0 ? 'attendance_presence' : 'attendance_wage',
         categoryLabel: catLabel,
-        description: desc,
+        description: rangeDesc,
         counterparty: entityData.name,
         type: evType,
-        amount: pay,
+        amount: totalMonthPay,
         sourceLabel: txt.wageSource,
-        createdAt: l.createdAt || l.date || ''
+        childLogs,
+        createdAt: sortedLogs[sortedLogs.length - 1]?.createdAt || lastDate || ''
       });
     });
 
@@ -790,7 +878,7 @@ export function AccountSubsidiaryLedgerModal({
       totalOutflow: totalOut,
       currentBalance: running
     };
-  }, [entityType, entityData, workerLogs, workerPayments, txt, language]);
+  }, [entityType, entityData, workerLogs, workerPayments, txt, language, calendarType, numberFormat]);
 
   // تشخیص مقادیر حساب یا پرسنل
   const isBank = entityType === 'account' && entityData?.type === 'bank';
@@ -1545,10 +1633,16 @@ export function AccountSubsidiaryLedgerModal({
                   {/* کارت‌های تراکنش */}
                   {displayedTransactions.map((tx, idx) => {
                     const cpName = getTransactionCounterparty(tx);
+                    const isSummary = Boolean(tx.isAttendanceSummary && tx.childLogs?.length);
+                    const isExpanded = isSummary && Boolean(expandedAttendanceMonths[tx.monthKey]);
                     return (
                       <div
                         key={tx.id + '_mcard_' + idx}
-                        className="p-3.5 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5"
+                        className={`p-3.5 rounded-2xl backdrop-blur-md border shadow-xs space-y-2.5 ${
+                          isSummary
+                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/60'
+                            : 'bg-white/90 dark:bg-slate-900/90 border-slate-200/80 dark:border-slate-800'
+                        }`}
                       >
                         {/* هدر کارت: تاریخ و ساعت + شماره سند (کلیک‌پذیر) */}
                         <div className="flex items-center justify-between gap-2 text-xs">
@@ -1558,15 +1652,27 @@ export function AccountSubsidiaryLedgerModal({
                             {tx.time && <span className="text-slate-400 ms-1">{tx.time}</span>}
                           </div>
 
-                          {/* شماره سند */}
-                          {tx.voucherNumber && (
+                          {isSummary ? (
                             <button
                               type="button"
-                              onClick={() => handleVoucherClick(tx.voucherNumber, tx.originalItem || tx.rawItem || tx)}
-                              className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 underline underline-offset-2 cursor-pointer transition-colors"
+                              onClick={() => toggleMonthExpanded(tx.monthKey)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold cursor-pointer"
                             >
-                              {tx.voucherNumber}
+                              <span>
+                                {tx.childLogs.length} {language === 'ku' ? 'ڕۆژ' : language === 'en' ? 'days' : 'روز'}
+                              </span>
+                              {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                             </button>
+                          ) : (
+                            tx.voucherNumber && (
+                              <button
+                                type="button"
+                                onClick={() => handleVoucherClick(tx.voucherNumber, tx.originalItem || tx.rawItem || tx)}
+                                className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 underline underline-offset-2 cursor-pointer transition-colors"
+                              >
+                                {tx.voucherNumber}
+                              </button>
+                            )
                           )}
                         </div>
 
@@ -1595,6 +1701,34 @@ export function AccountSubsidiaryLedgerModal({
                                 {txt.refPrefix} {tx.reference}
                               </span>
                             )}
+                          </div>
+                        )}
+
+                        {/* جزئیات روزبه‌روز (باز شونده) */}
+                        {isExpanded && (
+                          <div className="pt-2 border-t border-emerald-200/60 dark:border-emerald-800/40 space-y-1.5 max-h-60 overflow-y-auto">
+                            {tx.childLogs.map((cl, ci) => (
+                              <div
+                                key={`${tx.monthKey}_mcl_${cl.id || ci}`}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/80 dark:bg-slate-900/70 text-[11px]"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-mono text-slate-700 dark:text-slate-300 font-bold">
+                                    {formatDateDisplay(cl.date, language, numberFormat, calendarType)}
+                                  </span>
+                                  <span className="text-slate-400 mx-1.5">•</span>
+                                  <span className="text-slate-600 dark:text-slate-400">{cl.typeLabel}</span>
+                                  {cl.otHours > 0 && (
+                                    <span className="text-sky-600 dark:text-sky-400 ms-1.5 font-mono">
+                                      +{cl.otHours}h
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0" dir="ltr">
+                                  {cl.amount > 0 ? `+${formatAmount(cl.amount, effectiveCurrency)}` : '—'}
+                                </span>
+                              </div>
+                            ))}
                           </div>
                         )}
 
@@ -1722,10 +1856,17 @@ export function AccountSubsidiaryLedgerModal({
                       ) : (
                         displayedTransactions.map((tx, idx) => {
                           const cpName = getTransactionCounterparty(tx);
+                          const isSummary = Boolean(tx.isAttendanceSummary && tx.childLogs?.length);
+                          const isExpanded = isSummary && Boolean(expandedAttendanceMonths[tx.monthKey]);
                           return (
+                            <React.Fragment key={tx.id + '_row_' + idx}>
                             <tr 
-                              key={tx.id + '_row_' + idx}
-                              className="hover:bg-slate-50/80 dark:hover:bg-slate-900/60 transition-colors"
+                              onClick={isSummary ? () => toggleMonthExpanded(tx.monthKey) : undefined}
+                              className={`transition-colors ${
+                                isSummary
+                                  ? 'bg-emerald-50/40 dark:bg-emerald-950/15 hover:bg-emerald-50/80 dark:hover:bg-emerald-950/30 cursor-pointer'
+                                  : 'hover:bg-slate-50/80 dark:hover:bg-slate-900/60'
+                              }`}
                             >
                               {/* ۱. ردیف */}
                               <td className="py-3 px-3 text-center text-slate-400 dark:text-slate-500 font-mono text-[11px]">
@@ -1738,9 +1879,14 @@ export function AccountSubsidiaryLedgerModal({
                                 {tx.time && <div className="text-[10px] text-slate-400 dark:text-slate-500">{tx.time}</div>}
                               </td>
 
-                              {/* ۳. سند (شماره سند تعاملی با هاور شیک و باز کردن مودال سند) */}
+                              {/* ۳. سند (شماره سند تعاملی یا دکمه باز/بسته کردن جزئیات کارکرد ماهانه) */}
                               <td className="py-3 px-3 whitespace-nowrap font-mono text-xs">
-                                {tx.voucherNumber ? (
+                                {isSummary ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                                    <span>{tx.childLogs.length} {language === 'ku' ? 'ڕۆژ' : language === 'en' ? 'days' : 'روز'}</span>
+                                    {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                                  </span>
+                                ) : tx.voucherNumber ? (
                                   <button
                                     type="button"
                                     onClick={() => handleVoucherClick(tx.voucherNumber, tx.originalItem || tx.rawItem || tx)}
@@ -1765,7 +1911,10 @@ export function AccountSubsidiaryLedgerModal({
                                 {cpName ? (
                                   <button
                                     type="button"
-                                    onClick={() => handleCounterpartyClick(tx)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleCounterpartyClick(tx);
+                                    }}
                                     className="text-slate-800 dark:text-slate-200 hover:text-sky-600 dark:hover:text-sky-400 font-medium cursor-pointer transition-colors inline-flex items-center gap-1 group text-right"
                                     title={language === 'ku' ? `بینینی پڕۆفایلی: ${cpName}` : language === 'en' ? `View Profile: ${cpName}` : `مشاهده پروفایل: ${cpName}`}
                                   >
@@ -1779,7 +1928,7 @@ export function AccountSubsidiaryLedgerModal({
 
                               {/* ۶. شرح سند */}
                               <td className="py-3 px-3 text-slate-700 dark:text-slate-300 text-xs">
-                                <div>{tx.description}</div>
+                                <div className={isSummary ? 'font-bold text-slate-800 dark:text-slate-100' : ''}>{tx.description}</div>
                                 {tx.reference && (
                                   <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-0.5">
                                     {txt.refPrefix} {tx.reference}
@@ -1814,6 +1963,29 @@ export function AccountSubsidiaryLedgerModal({
                                 {formatAmount(tx.runningBalance, effectiveCurrency)}
                               </td>
                             </tr>
+                            {isExpanded && tx.childLogs.map((cl, ci) => (
+                              <tr
+                                key={`${tx.monthKey}_cl_${cl.id || ci}`}
+                                className="bg-slate-50/90 dark:bg-slate-900/50 text-[11px] text-slate-600 dark:text-slate-400"
+                              >
+                                <td className="py-2 px-3 text-center text-slate-300 dark:text-slate-600 font-mono">↳</td>
+                                <td className="py-2 px-3 whitespace-nowrap font-mono">
+                                  {formatDateDisplay(cl.date, language, numberFormat, calendarType)}
+                                </td>
+                                <td className="py-2 px-3 text-slate-400 font-mono">—</td>
+                                <td className="py-2 px-3 whitespace-nowrap">{cl.typeLabel}</td>
+                                <td className="py-2 px-3 text-slate-400">—</td>
+                                <td className="py-2 px-3">
+                                  {cl.note || (cl.otHours > 0 ? `${language === 'ku' ? 'زیادەکاری:' : language === 'en' ? 'OT:' : 'اضافه‌کاری:'} ${cl.otHours}h` : cl.typeLabel)}
+                                </td>
+                                <td className="py-2 px-3 whitespace-nowrap font-mono text-emerald-600/80 dark:text-emerald-400/80 text-left" dir="ltr">
+                                  {cl.amount > 0 ? `+${formatAmount(cl.amount, effectiveCurrency)}` : '—'}
+                                </td>
+                                <td className="py-2 px-3 text-left text-slate-300 dark:text-slate-600">—</td>
+                                <td className="py-2 px-3 text-left text-slate-300 dark:text-slate-600">—</td>
+                              </tr>
+                            ))}
+                            </React.Fragment>
                           );
                         })
                       )}
