@@ -924,25 +924,45 @@ export function GeneralLedgerTable({
     }
 
     const eh = txt.excelHeaders;
-    const rows = ledgerItems.map((item, idx) => ({
-      [eh.row]: idx + 1,
-      [eh.date]: item.rawDate,
-      [eh.type]: item.type === 'inflow' ? eh.valInflow : eh.valOutflow,
-      [eh.category]: item.categoryLabel,
-      [eh.amount]: item.amount,
-      [eh.currency]: currency,
-      [eh.balanceAfter]: item.runningBalance,
-      [eh.account]: item.accountName || (item.accountType === 'bank' ? eh.valBank : eh.valCash),
-      [eh.titleCounterparty]: item.title,
-      [eh.status]: item.status === 'approved' 
-        ? eh.valApproved(item.approvedBy) 
-        : eh.valDraft,
-      [eh.approvedDate]: item.approvedAt || '',
-      [eh.isAmended]: item.isAmended ? eh.valYes : eh.valNo,
-      [eh.originalAmount]: item.originalAmount !== undefined ? item.originalAmount : item.amount,
-      [eh.amendReason]: item.amendmentReason || '',
-      [eh.description]: item.description || ''
-    }));
+    const rows = ledgerItems.map((item, idx) => {
+      const raw = item.rawItem;
+      const isSettle = item.category === 'worker_settlement' || raw?.type === 'settlement' || raw?.type === 'Settlement';
+      const loanDed = isSettle ? (Number(raw?.loanDeductions ?? raw?.loanDeduction) || 0) : 0;
+      const advDed = isSettle ? (Number(raw?.advancesDeducted) || 0) : 0;
+      let breakdownStr = '';
+      if (isSettle && (loanDed > 0 || advDed > 0)) {
+        const gross = Number(raw?.grossEarningsCalculated) || (Number(item.amount || 0) + loanDed + advDed);
+        const lblGross = language === 'ku' ? 'مووچەی گشتی' : language === 'en' ? 'Gross Wage' : 'حقوق کل';
+        const lblLoan = language === 'ku' ? 'داشکاندنی قەرز' : language === 'en' ? 'Loan Deducted' : 'کسر وام';
+        const lblAdv = language === 'ku' ? 'پێشینە' : language === 'en' ? 'Advance' : 'کسر مساعده';
+        const lblNet = language === 'ku' ? 'خەرجی نەقد' : language === 'en' ? 'Net Paid' : 'پرداخت خالص';
+        const parts = [`${lblGross}: ${formatAmount(gross, currency)}`];
+        if (loanDed > 0) parts.push(`− ${lblLoan}: ${formatAmount(loanDed, currency)}`);
+        if (advDed > 0) parts.push(`− ${lblAdv}: ${formatAmount(advDed, currency)}`);
+        parts.push(`= ${lblNet}: ${formatAmount(item.amount, currency)}`);
+        breakdownStr = `(${parts.join(' ')})`;
+      }
+      const fullDesc = [item.description || '', breakdownStr].filter(Boolean).join(' ');
+      return {
+        [eh.row]: idx + 1,
+        [eh.date]: item.rawDate,
+        [eh.type]: item.type === 'inflow' ? eh.valInflow : eh.valOutflow,
+        [eh.category]: item.categoryLabel,
+        [eh.amount]: item.amount,
+        [eh.currency]: currency,
+        [eh.balanceAfter]: item.runningBalance,
+        [eh.account]: item.accountName || (item.accountType === 'bank' ? eh.valBank : eh.valCash),
+        [eh.titleCounterparty]: item.title,
+        [eh.status]: item.status === 'approved' 
+          ? eh.valApproved(item.approvedBy) 
+          : eh.valDraft,
+        [eh.approvedDate]: item.approvedAt || '',
+        [eh.isAmended]: item.isAmended ? eh.valYes : eh.valNo,
+        [eh.originalAmount]: item.originalAmount !== undefined ? item.originalAmount : item.amount,
+        [eh.amendReason]: item.amendmentReason || '',
+        [eh.description]: fullDesc
+      };
+    });
 
     const worksheet = XLSX.utils.json_to_sheet(rows);
     const workbook = XLSX.utils.book_new();
@@ -1098,6 +1118,40 @@ export function GeneralLedgerTable({
               </span>
             )}
           </div>
+
+          {(() => {
+            const raw = tx.rawItem;
+            const isSettle = tx.category === 'worker_settlement' || raw?.type === 'settlement' || raw?.type === 'Settlement';
+            if (!isSettle || !raw) return null;
+            const loanDed = Number(raw.loanDeductions ?? raw.loanDeduction) || 0;
+            const advDed = Number(raw.advancesDeducted) || 0;
+            if (loanDed <= 0 && advDed <= 0) return null;
+            const gross = Number(raw.grossEarningsCalculated) || (Number(tx.amount || 0) + loanDed + advDed);
+            const lblGross = language === 'ku' ? 'مووچەی گشتی' : language === 'en' ? 'Gross' : 'حقوق کل';
+            const lblLoan = language === 'ku' ? 'داشکاندنی قەرز' : language === 'en' ? 'Loan Deducted' : 'کسر وام';
+            const lblAdv = language === 'ku' ? 'پێشینە' : language === 'en' ? 'Advance' : 'کسر مساعده';
+            const lblNet = language === 'ku' ? 'خەرجی نەقد' : language === 'en' ? 'Net Paid' : 'پرداخت خالص';
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 font-mono">
+                  {lblGross}: {formatAmount(gross, currency)}
+                </span>
+                {loanDed > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 font-bold font-mono">
+                    − {lblLoan}: {formatAmount(loanDed, currency)}
+                  </span>
+                )}
+                {advDed > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70 font-mono">
+                    − {lblAdv}: {formatAmount(advDed, currency)}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 font-bold font-mono">
+                  = {lblNet}: {formatAmount(tx.amount, currency)}
+                </span>
+              </div>
+            );
+          })()}
 
           {tx.isAmended && tx.amendmentReason && (
             <div className="text-[10px] text-purple-600 dark:text-purple-400 mt-0.5 flex items-center gap-1">

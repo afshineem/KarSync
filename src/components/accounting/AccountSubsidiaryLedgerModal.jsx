@@ -828,6 +828,7 @@ export function AccountSubsidiaryLedgerModal({
         description: desc,
         counterparty: entityData.name,
         type: evType,
+        loanRepaymentSource: isLoanRepayment ? (p.source === 'direct_cash' ? 'direct_cash' : 'payroll_deduction') : null,
         amount: Number(p.amount) || 0,
         sourceLabel: isBonus
           ? txt.payBonusCat
@@ -865,6 +866,12 @@ export function AccountSubsidiaryLedgerModal({
         ev.isLoanFacility = true;
       } else if (ev.type === 'loan_repayment') {
         ev.isLoanRepayment = true;
+        // کسر وام از حقوق در تسویه، بخشی از مطالبات دستمزد را تسویه می‌کند و باید از مانده دستمزد کسر شود؛
+        // بازپرداخت نقدی/بانکی خارج از حقوق (direct_cash) فقط بدهی وام را کم می‌کند و مانده دستمزد را تغییر نمی‌دهد.
+        if (ev.loanRepaymentSource !== 'direct_cash') {
+          running -= ev.amount;
+          totalOut += ev.amount;
+        }
       } else if (ev.type === 'neutral_log') {
         ev.isNeutral = true;
       }
@@ -1033,7 +1040,9 @@ export function AccountSubsidiaryLedgerModal({
     let sumOut = 0;
     filteredTransactions.forEach((tx) => {
       if (tx.type === 'inflow') sumIn += Number(tx.amount) || 0;
-      else if (tx.type === 'outflow') sumOut += Number(tx.amount) || 0;
+      else if (tx.type === 'outflow' || (tx.type === 'loan_repayment' && tx.loanRepaymentSource !== 'direct_cash')) {
+        sumOut += Number(tx.amount) || 0;
+      }
     });
     return {
       sumInflow: sumIn,
@@ -1049,6 +1058,63 @@ export function AccountSubsidiaryLedgerModal({
     }
     return filteredTransactions;
   }, [filteredTransactions, sortDirection]);
+
+  // استخراج جزئیات تسویه حقوق در صورت وجود کسر وام یا مساعده (شفاف‌سازی جریان خالص نقدی در معین صندوق/بانک و معین پرسنل)
+  const getSettlementBreakdown = useCallback((tx) => {
+    const raw = tx?.rawItem || tx?.originalItem || null;
+    if (!raw) return null;
+    const isSettle = tx.category === 'worker_settlement' || raw.type === 'settlement' || raw.type === 'Settlement';
+    if (!isSettle) return null;
+    const loanDed = Number(raw.loanDeductions ?? raw.loanDeduction) || 0;
+    const advDed = Number(raw.advancesDeducted) || 0;
+    if (loanDed <= 0 && advDed <= 0) return null;
+    const netPaid = Number(tx.amount) || 0;
+    const gross = Number(raw.grossEarningsCalculated) || (netPaid + loanDed + advDed);
+    return { gross, loanDed, advDed, netPaid };
+  }, []);
+
+  const getSettlementBreakdownPlainText = useCallback((tx) => {
+    const bd = getSettlementBreakdown(tx);
+    if (!bd) return '';
+    const lblGross = language === 'ku' ? 'مووچەی گشتی' : language === 'en' ? 'Gross Wage' : 'حقوق کل';
+    const lblLoan = language === 'ku' ? 'داشکاندنی قەرز' : language === 'en' ? 'Loan Deducted' : 'کسر وام';
+    const lblAdv = language === 'ku' ? 'پێشینە' : language === 'en' ? 'Advance' : 'کسر مساعده';
+    const lblNet = language === 'ku' ? 'خەرجی نەقد' : language === 'en' ? 'Net Paid' : 'پرداخت خالص';
+    const parts = [`${lblGross}: ${formatAmount(bd.gross, effectiveCurrency)}`];
+    if (bd.loanDed > 0) parts.push(`− ${lblLoan}: ${formatAmount(bd.loanDed, effectiveCurrency)}`);
+    if (bd.advDed > 0) parts.push(`− ${lblAdv}: ${formatAmount(bd.advDed, effectiveCurrency)}`);
+    parts.push(`= ${lblNet}: ${formatAmount(bd.netPaid, effectiveCurrency)}`);
+    return parts.join(' ');
+  }, [getSettlementBreakdown, language, effectiveCurrency]);
+
+  const renderSettlementBreakdown = useCallback((tx) => {
+    const bd = getSettlementBreakdown(tx);
+    if (!bd) return null;
+    const lblGross = language === 'ku' ? 'مووچەی گشتی' : language === 'en' ? 'Gross' : 'حقوق کل';
+    const lblLoan = language === 'ku' ? 'داشکاندنی قەرز' : language === 'en' ? 'Loan Deducted' : 'کسر وام';
+    const lblAdv = language === 'ku' ? 'پێشینە' : language === 'en' ? 'Advance' : 'کسر مساعده';
+    const lblNet = language === 'ku' ? 'خەرجی نەقد' : language === 'en' ? 'Net Paid' : 'پرداخت خالص';
+    return (
+      <div className="flex flex-wrap items-center gap-1 mt-1 text-[10px] leading-tight">
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 font-mono">
+          {lblGross}: {formatAmount(bd.gross, effectiveCurrency)}
+        </span>
+        {bd.loanDed > 0 && (
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 font-bold font-mono">
+            − {lblLoan}: {formatAmount(bd.loanDed, effectiveCurrency)}
+          </span>
+        )}
+        {bd.advDed > 0 && (
+          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/70 font-mono">
+            − {lblAdv}: {formatAmount(bd.advDed, effectiveCurrency)}
+          </span>
+        )}
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60 font-bold font-mono">
+          = {lblNet}: {formatAmount(bd.netPaid, effectiveCurrency)}
+        </span>
+      </div>
+    );
+  }, [getSettlementBreakdown, language, effectiveCurrency]);
 
   // خروجی اکسل هماهنگ با چیدمان و سورت انتخابی
   const handleExportExcel = useCallback(() => {
@@ -1067,19 +1133,24 @@ export function AccountSubsidiaryLedgerModal({
         [h.balance]: initialBalance,
         [h.currency]: getCurrencySymbol(effectiveCurrency, language)
       }] : []),
-      ...displayedTransactions.map((tx, idx) => ({
-        [h.row]: idx + 1,
-        [h.date]: formatDateDisplay(tx.rawDate || tx.date, language, numberFormat, calendarType),
-        [h.time]: tx.time || '-',
-        [h.voucher]: tx.voucherNumber || '-',
-        [h.category]: tx.categoryLabel || tx.category,
-        [h.counterparty]: getTransactionCounterparty(tx) || '-',
-        [h.desc]: tx.description || '-',
-        [h.inflow]: tx.type === 'inflow' ? tx.amount : 0,
-        [h.outflow]: tx.type === 'outflow' ? tx.amount : 0,
-        [h.balance]: tx.runningBalance,
-        [h.currency]: getCurrencySymbol(effectiveCurrency, language)
-      })),
+      ...displayedTransactions.map((tx, idx) => {
+        const bdText = getSettlementBreakdownPlainText(tx);
+        const fullDesc = [tx.description || '', bdText ? `(${bdText})` : ''].filter(Boolean).join(' ');
+        const isOutflowLike = tx.type === 'outflow' || (tx.type === 'loan_repayment' && tx.loanRepaymentSource !== 'direct_cash');
+        return {
+          [h.row]: idx + 1,
+          [h.date]: formatDateDisplay(tx.rawDate || tx.date, language, numberFormat, calendarType),
+          [h.time]: tx.time || '-',
+          [h.voucher]: tx.voucherNumber || '-',
+          [h.category]: tx.categoryLabel || tx.category,
+          [h.counterparty]: getTransactionCounterparty(tx) || '-',
+          [h.desc]: fullDesc || '-',
+          [h.inflow]: tx.type === 'inflow' ? tx.amount : 0,
+          [h.outflow]: isOutflowLike ? tx.amount : 0,
+          [h.balance]: tx.runningBalance,
+          [h.currency]: getCurrencySymbol(effectiveCurrency, language)
+        };
+      }),
       ...((!isWorker && initialBalance > 0 && sortDirection === 'desc') ? [{
         [h.row]: txt.openingRow,
         [h.date]: '-',
@@ -1101,7 +1172,7 @@ export function AccountSubsidiaryLedgerModal({
     const safeName = (entityData?.name || 'Ledger').replace(/\s+/g, '_');
     const fileName = `KarSync_Ledger_${safeName}_${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(workbook, fileName);
-  }, [displayedTransactions, initialBalance, entityData, effectiveCurrency, isWorker, sortDirection, txt, getTransactionCounterparty]);
+  }, [displayedTransactions, initialBalance, entityData, effectiveCurrency, isWorker, sortDirection, txt, getTransactionCounterparty, getSettlementBreakdownPlainText, language, numberFormat, calendarType]);
 
   // پرینت اختصاصی جدول معین
   const handlePrint = useCallback(() => {
@@ -1693,9 +1764,10 @@ export function AccountSubsidiaryLedgerModal({
                         </div>
 
                         {/* شرح سند */}
-                        {tx.description && (
+                        {(tx.description || getSettlementBreakdown(tx)) && (
                           <div className="text-xs text-slate-600 dark:text-slate-400 leading-snug">
                             {tx.description}
+                            {renderSettlementBreakdown(tx)}
                             {tx.reference && (
                               <span className="block font-mono text-[10px] text-slate-400 mt-0.5">
                                 {txt.refPrefix} {tx.reference}
@@ -1749,7 +1821,7 @@ export function AccountSubsidiaryLedgerModal({
                               </span>
                             ) : tx.type === 'loan_repayment' ? (
                               <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm" dir="ltr" title={tx.description}>
-                                ↩ {formatAmount(tx.amount, effectiveCurrency)} ({language === 'ku' ? 'دانەوەی قەرز' : language === 'en' ? 'Loan Repay' : 'بازپرداخت وام'})
+                                {tx.loanRepaymentSource !== 'direct_cash' ? `-${formatAmount(tx.amount, effectiveCurrency)}` : `↩ ${formatAmount(tx.amount, effectiveCurrency)}`} ({language === 'ku' ? 'دانەوەی قەرز' : language === 'en' ? 'Loan Repay' : 'بازپرداخت وام'})
                               </span>
                             ) : (
                               <span className="font-mono text-slate-400 text-xs">
@@ -1929,6 +2001,7 @@ export function AccountSubsidiaryLedgerModal({
                               {/* ۶. شرح سند */}
                               <td className="py-3 px-3 text-slate-700 dark:text-slate-300 text-xs">
                                 <div className={isSummary ? 'font-bold text-slate-800 dark:text-slate-100' : ''}>{tx.description}</div>
+                                {renderSettlementBreakdown(tx)}
                                 {tx.reference && (
                                   <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-0.5">
                                     {txt.refPrefix} {tx.reference}
@@ -1951,7 +2024,7 @@ export function AccountSubsidiaryLedgerModal({
                                   </span>
                                 ) : tx.type === 'loan_repayment' ? (
                                   <span className="text-indigo-600 dark:text-indigo-400" title={tx.description}>
-                                    ↩ {formatAmount(tx.amount, effectiveCurrency)}
+                                    {tx.loanRepaymentSource !== 'direct_cash' ? `-${formatAmount(tx.amount, effectiveCurrency)}` : `↩ ${formatAmount(tx.amount, effectiveCurrency)}`}
                                   </span>
                                 ) : (
                                   <span className="text-slate-300 dark:text-slate-600 font-normal">-</span>
