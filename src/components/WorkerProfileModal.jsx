@@ -1085,7 +1085,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                     <span className="text-xs sm:text-sm font-black font-mono text-slate-100 block" dir="ltr">
                       +{formatAmount(stats.unsettledGrossPay)}
                     </span>
-                    <span className="text-[9px] text-slate-400 font-normal block">
+                    <span className="text-[10px] text-slate-400 font-normal block">
                       {getCurrencySymbol(currency, language)}
                     </span>
                   </div>
@@ -1098,7 +1098,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                     <span className="text-xs sm:text-sm font-black font-mono text-amber-400 block" dir="ltr">
                       -{formatAmount(stats.unsettledAdvances)}
                     </span>
-                    <span className="text-[9px] text-amber-300/80 font-normal block">
+                    <span className="text-[10px] text-amber-300/80 font-normal block">
                       {getCurrencySymbol(currency, language)}
                     </span>
                   </div>
@@ -1111,7 +1111,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                     <span className="text-xs sm:text-sm font-black font-mono text-sky-400 block" dir="ltr">
                       {formatAmount(stats.settledGrossPay)}
                     </span>
-                    <span className="text-[9px] text-sky-300/80 font-normal block">
+                    <span className="text-[10px] text-sky-300/80 font-normal block">
                       {getCurrencySymbol(currency, language)}
                     </span>
                   </div>
@@ -1701,7 +1701,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
 
       {/* Personal access link / QR Code Modal */}
       {isQRModalOpen && (
-        <div className="fixed inset-0 z-[200] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[200] bg-slate-900/80 flex items-center justify-center p-4">
           <div className="bg-slate-50 dark:bg-slate-900 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
             <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800">
               <h3 className="font-bold text-slate-800 dark:text-white text-base">{c.workerPortalTitle}</h3>

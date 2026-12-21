@@ -88,7 +88,7 @@ export function OverdraftConfirmModal({
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-slate-950/75 animate-in fade-in duration-150">
       <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-rose-200/80 dark:border-rose-900/60 flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         {/* هدر هشدار */}
         <div className={`p-4 sm:p-5 border-b flex items-center justify-between ${

@@ -864,7 +864,7 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
 
   return (
     <div 
-      className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-0 sm:p-4 print:p-0"
+      className="fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-0 sm:p-4 print:p-0"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -1118,32 +1118,32 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
                         {!isDaySettled && (
                           isMonthly ? (
                             isPresent ? (
-                              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-bold">
+                              <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">
                                 ✓
                               </span>
                             ) : isLeave ? (
-                              <span className="px-1 py-0.2 rounded bg-sky-500 text-white text-[8px] font-bold">
+                              <span className="px-1 py-0.2 rounded bg-sky-500 text-white text-[10px] font-bold">
                                 🌴
                               </span>
                             ) : isAbsent ? (
-                              <span className="w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center text-[9px] font-bold">
+                              <span className="w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center text-[10px] font-bold">
                                 ✕
                               </span>
                             ) : null
                           ) : (
                             <>
                               {isFull && (
-                                <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] font-bold">
+                                <span className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold">
                                   ✓
                                 </span>
                               )}
                               {isHalf && (
-                                <span className="px-1 py-0.2 rounded bg-amber-500 text-white text-[9px] font-bold">
+                                <span className="px-1 py-0.2 rounded bg-amber-500 text-white text-[10px] font-bold">
                                   ½
                                 </span>
                               )}
                               {isHourly && (
-                                <span className="px-1 py-0.2 rounded bg-purple-600 text-white text-[8px] font-bold">
+                                <span className="px-1 py-0.2 rounded bg-purple-600 text-white text-[10px] font-bold">
                                   ⏱
                                 </span>
                               )}
@@ -1184,11 +1184,11 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
                             {copy.absentOption}
                           </span>
                         ) : day.isFriday ? (
-                          <span className="text-slate-400 text-[9px]">
+                          <span className="text-slate-400 text-[10px]">
                             {copy.friday}
                           </span>
                         ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-[9px]">-</span>
+                          <span className="text-slate-300 dark:text-slate-600 text-[10px]">-</span>
                         )
                       ) : (
                         isFull ? (
@@ -1204,11 +1204,11 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
                             {copy.hourlyOnlyOption}
                           </span>
                         ) : day.isFriday ? (
-                          <span className="text-slate-400 text-[9px]">
+                          <span className="text-slate-400 text-[10px]">
                             {copy.friday}
                           </span>
                         ) : (
-                          <span className="text-slate-300 dark:text-slate-600 text-[9px]">-</span>
+                          <span className="text-slate-300 dark:text-slate-600 text-[10px]">-</span>
                         )
                       )}
                     </div>
@@ -1238,7 +1238,7 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
                             <button
                               type="button"
                               onClick={() => handleOvertimeChange(day.dateStr, 0.5)}
-                              className="w-4 h-4 rounded bg-slate-200 dark:bg-slate-700 hover:bg-sky-500 hover:text-white flex items-center justify-center text-[9px] font-bold"
+                              className="w-4 h-4 rounded bg-slate-200 dark:bg-slate-700 hover:bg-sky-500 hover:text-white flex items-center justify-center text-[10px] font-bold"
                               title={copy.increase30m}
                             >
                               +
@@ -1247,7 +1247,7 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
                               <button
                                 type="button"
                                 onClick={() => handleOvertimeChange(day.dateStr, -0.5)}
-                                className="w-4 h-4 rounded bg-slate-200 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center text-[9px] font-bold"
+                                className="w-4 h-4 rounded bg-slate-200 dark:bg-slate-700 hover:bg-rose-500 hover:text-white flex items-center justify-center text-[10px] font-bold"
                                 title={copy.decrease30m}
                               >
                                 -
@@ -1633,7 +1633,7 @@ export function QuickMonthAttendanceModal({ worker, isOpen, onClose }) {
                           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                       }`}>
                         <span className="text-lg leading-none">{convertDigits ? convertDigits(day.dayNumber, language) : day.dayNumber}</span>
-                        <span className="text-[9px] uppercase mt-0.5">{weekDayLabels[day.dayOfWeek]}</span>
+                        <span className="text-[10px] uppercase mt-0.5">{weekDayLabels[day.dayOfWeek]}</span>
                       </div>
                       
                       <div>

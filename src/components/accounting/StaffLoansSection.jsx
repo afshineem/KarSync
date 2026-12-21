@@ -639,7 +639,7 @@ function RescheduleLoanModal({ loan, currency, onClose, onSuccess }) {
   };
 
   return (
-    <div dir={direction} className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4">
+    <div dir={direction} className="fixed inset-0 z-[200] bg-slate-900/60 flex items-center justify-center p-4">
       <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}

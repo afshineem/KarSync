@@ -415,7 +415,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
 
   const modalContent = (
     <div 
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-200" 
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 bg-slate-900/60 animate-in fade-in duration-200" 
       dir={direction}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -796,7 +796,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
       {/* مودال فرعی تایید حذف */}
       {groupToDelete && (
         <div 
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 animate-in fade-in duration-150"
           onClick={(e) => {
             if (e.target === e.currentTarget) setGroupToDelete(null);
           }}
@@ -836,7 +836,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
       {/* مودال فرعی خطای عدم دسترسی و حفاظت از داده */}
       {accessDeniedGroup && (
         <div 
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 animate-in fade-in duration-150"
           onClick={(e) => {
             if (e.target === e.currentTarget) setAccessDeniedGroup(null);
           }}
@@ -923,7 +923,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
       {/* مودال فرعی ویرایش گروه */}
       {editingGroup && (
         <div 
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 animate-in fade-in duration-150"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditingGroup(null);
           }}

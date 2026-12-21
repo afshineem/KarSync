@@ -1470,7 +1470,7 @@ export function LoginView({ theme, toggleTheme }) {
       {/* 4. FORGOT PASSWORD MODAL (Apple Liquid Glass)                  */}
       {/* ───────────────────────────────────────────────────────────── */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 animate-in fade-in duration-200">
           <div className="w-full max-w-md p-6 bg-white/90 dark:bg-slate-900/90 backdrop-blur-2xl rounded-3xl border border-white/60 dark:border-slate-800 shadow-[0_20px_50px_rgba(0,0,0,0.2)] space-y-4 animate-in zoom-in-95 duration-200">
             
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800">

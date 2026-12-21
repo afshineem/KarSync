@@ -45,7 +45,7 @@ export function WorkersModal({ isOpen, onClose }) {
 
   return createPortal(
     <div 
-      className="fixed inset-0 z-[100] w-screen h-[100dvh] max-h-[100dvh] bg-slate-900/60 backdrop-blur-md flex flex-col overflow-hidden animate-in fade-in duration-150"
+      className="fixed inset-0 z-[100] w-screen h-[100dvh] max-h-[100dvh] bg-slate-900/60 flex flex-col overflow-hidden animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
     >

@@ -689,7 +689,7 @@ export function AccountingView({
 
                   {/* بج کوچک نشانگر روی تب غیرفعال اگر بج ضروری (مانند اسناد موقت) وجود داشته باشد */}
                   {!isActive && tab.badge && (
-                    <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black bg-amber-500 text-white shadow-xs ring-2 ring-white dark:ring-slate-900 animate-in fade-in duration-200">
+                    <span className="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black bg-amber-500 text-white shadow-xs ring-2 ring-white dark:ring-slate-900 animate-in fade-in duration-200">
                       {tab.badge}
                     </span>
                   )}
@@ -912,7 +912,7 @@ export function AccountingView({
 
       {/* مودال مدیریت حساب‌ها (جهت پشتیبانی از باز شدن در صورت نیاز) */}
       {isAccountsModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 animate-in fade-in duration-150">
           <div className="relative w-full max-w-4xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
             <div className="flex items-center justify-between p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
               <div className="flex items-center gap-2.5">

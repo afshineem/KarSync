@@ -972,17 +972,7 @@ export function ExpensesView() {
               )}
             </button>
 
-            {/* Button 2: Analytics & Export */}
-            <button
-              type="button"
-              onClick={() => setIsAnalyticsModalOpen(true)}
-              className="h-full aspect-square rounded-xl text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-700/80 transition-all active:scale-95 group flex items-center justify-center cursor-pointer"
-              title={copy.analyticsAndExportTooltip}
-            >
-              <BarChart3 className="w-5 h-5 group-hover:scale-110 transition-transform" />
-            </button>
-
-            {/* Button 3: Add New Expense */}
+            {/* Button 2: Add New Expense (Single Primary CTA) */}
             <button
               type="button"
               onClick={() => {
@@ -1067,25 +1057,25 @@ export function ExpensesView() {
               </div>
             </div>
 
-            {/* Quick Action 1: Add Expense */}
+            {/* Quick Action 1: Analytics & Charts */}
             <button
-              onClick={() => {
-                setEditingExpense(null);
-                setIsAddModalOpen(true);
-              }}
-              className="col-span-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs shadow-lg shadow-rose-500/25 transition-all duration-300 cursor-pointer active:scale-95"
+              type="button"
+              onClick={() => setIsAnalyticsModalOpen(true)}
+              className="col-span-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 text-white font-bold text-xs border border-indigo-400/30 shadow-md shadow-indigo-950/25 transition-all duration-300 cursor-pointer active:scale-95"
+              title={copy.analyticsAndExportTooltip}
             >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>{copy.recordInvoice}</span>
+              <BarChart3 className="w-4 h-4 text-indigo-300 shrink-0" />
+              <span className="truncate">{copy.analyticsAndExportTooltip}</span>
             </button>
 
             {/* Quick Action 2: Export Excel */}
             <button
+              type="button"
               onClick={handleExportExcel}
               className="col-span-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/15 transition-all duration-300 cursor-pointer active:scale-95"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-              <span>{copy.excelExport}</span>
+              <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="truncate">{copy.excelExport}</span>
             </button>
 
           </div>
@@ -1857,7 +1847,7 @@ export function ExpensesView() {
 
       {/* Receipt Image Preview Lightbox */}
       {previewReceiptUrl && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/80 animate-in fade-in duration-200">
           <div className="relative max-w-3xl w-full max-h-[90vh] bg-slate-900 rounded-3xl overflow-hidden shadow-2xl flex flex-col items-center justify-center p-3 border border-slate-800">
             <button
               onClick={() => setPreviewReceiptUrl(null)}
@@ -1889,7 +1879,7 @@ export function ExpensesView() {
 
       {/* Delete Confirmation Dialog */}
       {expenseToDelete && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/60 animate-in fade-in duration-150">
           <div 
             dir={direction}
             className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
@@ -1929,7 +1919,7 @@ export function ExpensesView() {
 
       {/* Permanent Delete Confirmation Dialog */}
       {itemToPermanentDelete && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-950/70 animate-in fade-in duration-150">
           <div 
             dir={direction}
             className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"

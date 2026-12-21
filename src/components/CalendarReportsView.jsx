@@ -1426,20 +1426,6 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                 </>
               )}
 
-              {/* KarSync Gemini AI Attendance Copilot Button */}
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent('karsync-open-ai-assistant'))}
-                className="h-full px-2.5 sm:px-3 text-xs font-bold text-purple-600 dark:text-purple-400 hover:text-white hover:bg-gradient-to-r hover:from-purple-600 hover:to-indigo-600 rounded-xl transition-all duration-300 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs bg-purple-500/10 dark:bg-purple-500/10 border border-purple-500/25 group"
-                title={copy.aiAssistantTooltip}
-                aria-label={copy.aiAssistantLabel}
-              >
-                <Sparkles className="w-4.5 h-4.5 text-purple-500 group-hover:text-white animate-pulse flex-shrink-0" />
-                <span className="hidden md:inline font-bold">{copy.aiAssistantLabel}</span>
-              </button>
-
-              <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
-
               {/* Quick Export to Excel */}
               <button
                 type="button"
@@ -1566,49 +1552,28 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
 
               {/* Quick Action Dock */}
               {(canWriteAttendance || canManageWorkers) && (
-                <div className="lg:col-span-5 grid grid-cols-2 gap-3 bg-white/5 p-4 rounded-2xl border border-white/10 backdrop-blur-md">
+                <div className="lg:col-span-5 flex flex-col gap-3 bg-white/5 p-4 rounded-2xl border border-white/10 backdrop-blur-md">
                   {canWriteAttendance && (
                     <button
                       type="button"
                       onClick={() => onOpenLoggingModal && onOpenLoggingModal(getTodayDateString())}
-                      className="col-span-2 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs shadow-lg shadow-sky-500/25 transition-all duration-300 cursor-pointer active:scale-95"
+                      className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs shadow-lg shadow-sky-500/25 transition-all duration-300 cursor-pointer active:scale-95"
                     >
                       <CalendarPlus className="w-4 h-4" />
                       <span>{copy.logDailyAttendance}</span>
                     </button>
                   )}
 
-                  {/* AI Copilot Button for Mobile/Hero */}
+                  {/* Contextual AI Attendance Copilot Button */}
                   <button
                     type="button"
                     onClick={() => window.dispatchEvent(new CustomEvent('karsync-open-ai-assistant'))}
-                    className="col-span-2 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/40 hover:to-indigo-600/40 text-white font-bold text-xs border border-purple-400/30 shadow-md shadow-purple-900/20 transition-all duration-300 cursor-pointer active:scale-95"
+                    className="w-full flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/40 hover:to-indigo-600/40 text-white font-bold text-xs border border-purple-400/30 shadow-md shadow-purple-900/20 transition-all duration-300 cursor-pointer active:scale-95"
+                    title={copy.aiAssistantTooltip}
                   >
-                    <Sparkles className="w-4 h-4 text-purple-300 animate-pulse" />
+                    <Sparkles className="w-4 h-4 text-purple-300" />
                     <span>{copy.aiAssistantLabel}</span>
                   </button>
-
-                  {canManageWorkers && (
-                    <button
-                      type="button"
-                      onClick={() => window.dispatchEvent(new CustomEvent('karsync-open-workers-modal'))}
-                      className={`${canWriteAttendance ? 'col-span-1' : 'col-span-2'} flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/15 transition-all duration-300 cursor-pointer active:scale-95`}
-                    >
-                      <Users className="w-4 h-4 text-sky-400" />
-                      <span>{copy.personnelButton}</span>
-                    </button>
-                  )}
-
-                  {canWriteAttendance && (
-                    <button
-                      type="button"
-                      onClick={() => setIsRecycleBinOpen(true)}
-                      className={`${canManageWorkers ? 'col-span-1' : 'col-span-2'} flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs border border-white/15 transition-all duration-300 cursor-pointer active:scale-95`}
-                    >
-                      <Trash2 className="w-4 h-4 text-amber-400" />
-                      <span>{copy.recycleBinShort}</span>
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -2137,12 +2102,12 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                     {/* Mobile Micro Count Pill (shows worker count cleanly without clipping) */}
                     <div className="sm:hidden flex items-center justify-center mt-auto">
                       {hasLogs ? (
-                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-[9px] font-black text-emerald-600 dark:text-emerald-400">
+                        <div className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
                           <span>{dayItem.totalWorkers}</span>
-                          <span className="text-[8px] opacity-75">{copy.unitWorkers}</span>
+                          <span className="text-[10px] opacity-75">{copy.unitWorkers}</span>
                         </div>
                       ) : (
-                        <span className="text-[9px] text-slate-300 dark:text-slate-600">-</span>
+                        <span className="text-[10px] text-slate-300 dark:text-slate-600">-</span>
                       )}
                     </div>
 
@@ -3246,7 +3211,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                               {row.worker.name}
                             </span>
                             {row.worker.groupId && groupMap[row.worker.groupId] && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[9px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50">
                                 {groupMap[row.worker.groupId].name}
                               </span>
                             )}
@@ -3279,7 +3244,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                         <span className="font-mono font-black text-sky-600 dark:text-sky-400 text-xs sm:text-sm block">
                           {formatCurrency(row.totalPay, currency, language)}
                         </span>
-                        <span className="text-[9px] text-slate-400 font-medium">
+                        <span className="text-[10px] text-slate-400 font-medium">
                           {row.fullDaysCount + row.halfDaysCount + row.hourlyDaysCount} {copy.unitShifts}
                         </span>
                       </div>
@@ -3298,7 +3263,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
       {/* ======================================================== */}
       {inspectedDateStr && (
         <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setInspectedDateStr(null);
           }}

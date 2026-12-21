@@ -1197,7 +1197,7 @@ export function AccountSubsidiaryLedgerModal({
                 <span>{isWorker ? txt.partyWorker : (isBank ? txt.partyBank : txt.partyCash)}:</span>
                 <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{entityData?.name}</span>
                 {entityType === 'account' && entityData?.isGlobal && (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
                     <Globe className="w-2.5 h-2.5" />
                     <span>{txt.corporateSharedBadge}</span>
                   </span>
@@ -2106,7 +2106,7 @@ export function AccountSubsidiaryLedgerModal({
             className="flex items-center justify-center gap-1.5 h-9 px-3.5 sm:px-4 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 hover:from-black hover:to-slate-900 dark:from-white dark:to-slate-100 dark:hover:from-white dark:hover:to-slate-200 text-white dark:text-slate-900 font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
           >
             <span>{txt.close}</span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] bg-white/20 dark:bg-slate-800 text-white dark:text-slate-200 rounded font-mono">
+            <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[10px] bg-white/20 dark:bg-slate-800 text-white dark:text-slate-200 rounded font-mono">
               ESC
             </kbd>
           </button>

@@ -469,7 +469,7 @@ export function SubsidiarySearchModal({
                               {item.badgeText}
                             </span>
                             {item.isDefault && (
-                              <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-1 ring-sky-500/30 shrink-0">
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-1 ring-sky-500/30 shrink-0">
                                 {txt.tagDefault}
                               </span>
                             )}

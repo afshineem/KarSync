@@ -1044,7 +1044,7 @@ export function VoucherDetailModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/40 backdrop-blur-[4px] flex items-center justify-center p-2.5 sm:p-5 md:p-8 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[120] overflow-y-auto bg-slate-950/40 flex items-center justify-center p-2.5 sm:p-5 md:p-8 animate-in fade-in duration-200"
     >
       
       {/* Lightbox Modal (For attached photos) */}
@@ -1834,7 +1834,7 @@ export function VoucherDetailModal({
                   {/* QR Code */}
                   <div className="border border-slate-300 p-2 rounded-xl flex flex-col items-center gap-1 shrink-0">
                     <QRCodeSVG value={qrVerificationPayload} size={80} level="M" />
-                    <span className="text-[9px] font-mono text-slate-500">{itemData.voucherNumber}</span>
+                    <span className="text-[10px] font-mono text-slate-500">{itemData.voucherNumber}</span>
                   </div>
                 </div>
               </div>

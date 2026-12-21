@@ -248,7 +248,7 @@ export function ProductTour({ isOpen, onClose }) {
         /* Full Backdrop fallback */
         <div
           onClick={handleDismiss}
-          className="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-[9991] transition-opacity duration-300"
+          className="fixed inset-0 bg-slate-950/75 z-[9991] transition-opacity duration-300"
         />
       )}
 

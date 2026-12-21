@@ -259,7 +259,7 @@ export default function ContractRecycleBinModal({
   return (
     <div
       dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !p-0 z-[110] w-screen h-[100dvh] max-h-[100dvh] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 select-none animate-in fade-in duration-150"
+      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !p-0 z-[110] w-screen h-[100dvh] max-h-[100dvh] bg-slate-900/60 flex items-center justify-center p-3 sm:p-5 select-none animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
     >
@@ -571,7 +571,7 @@ export default function ContractRecycleBinModal({
 
       {/* Confirmation Modal: Permanent Delete */}
       {contractToPermanentDelete && (
-        <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[120] bg-slate-950/70 flex items-center justify-center p-4">
           <div className="max-w-md w-full p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6 stroke-[2.2]" />
@@ -610,7 +610,7 @@ export default function ContractRecycleBinModal({
 
       {/* Confirmation Modal: Empty Trash */}
       {isConfirmingEmptyTrash && (
-        <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[120] bg-slate-950/70 flex items-center justify-center p-4">
           <div className="max-w-md w-full p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-600 flex items-center justify-center mx-auto">
               <Trash2 className="w-6 h-6 stroke-[2.2]" />

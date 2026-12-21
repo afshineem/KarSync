@@ -1015,7 +1015,7 @@ export function DailyLoggingModal({ isOpen, onClose, initialDate }) {
 
   const modalContent = (
     <div 
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[100] bg-slate-900/60 backdrop-blur-md flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden select-none"
+      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[100] bg-slate-900/60 flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden select-none"
     >
       {/* 1. TOP EXECUTIVE HEADER */}
       <div className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800 shrink-0 shadow-xs z-20">
@@ -1780,12 +1780,12 @@ export function DailyLoggingModal({ isOpen, onClose, initialDate }) {
                                                 {worker.name}
                                               </span>
                                               {isMaster && (
-                                                <span className="text-[9px] font-bold px-1 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
+                                                <span className="text-[10px] font-bold px-1 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300">
                                                   استادکار
                                                 </span>
                                               )}
                                               {isExcluded && (
-                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
+                                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800">
                                                   {language === 'fa' ? 'غایب امروز' : language === 'ku' ? 'غائیبی ئەمڕۆ' : 'Absent today'}
                                                 </span>
                                               )}
@@ -1955,7 +1955,7 @@ export function DailyLoggingModal({ isOpen, onClose, initialDate }) {
                                     <span>{language === 'fa' ? 'حقوق ثابت ماهانه:' : language === 'ku' ? 'مووچەی مانگانە:' : 'Monthly Salary:'}</span>
                                     <span className="font-mono">{formatCurrency(worker.monthlySalary, currency, language)}</span>
                                     {isSelectedDateFriday && (
-                                      <span className="ms-1 text-[9px] px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                                      <span className="ms-1 text-[10px] px-1.5 py-0.2 rounded-md bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
                                         {language === 'fa' ? `جمعه‌کاری (${worker.fridayRateMultiplier ?? 2.0}x)` : `هەینی (${worker.fridayRateMultiplier ?? 2.0}x)`}
                                       </span>
                                     )}

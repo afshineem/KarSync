@@ -40,7 +40,7 @@ export function FloatingActionButton({ onOpenDailyLogging, onOpenSettlement, onO
       {/* Backdrop overlay when speed-dial is expanded */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-slate-950/25 backdrop-blur-xs z-35 animate-in fade-in duration-150"
+          className="fixed inset-0 bg-slate-950/25 z-35 animate-in fade-in duration-150"
           onClick={() => setIsOpen(false)}
         />
       )}

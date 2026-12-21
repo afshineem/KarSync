@@ -520,7 +520,7 @@ export function SettingsDropdown({
               <Crown className="w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform" />
               <span>{langKey === 'fa' ? 'پنل سوپر ادمین (مدیریت کل)' : langKey === 'ku' ? 'بەڕێوەبەرایەتی گشتی (Super Admin)' : 'Super-Admin Portal'}</span>
             </div>
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300">
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300">
               ROOT
             </span>
           </button>

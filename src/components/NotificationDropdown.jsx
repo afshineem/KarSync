@@ -284,7 +284,7 @@ export function NotificationDropdown({ isOpen, onClose, onOpenNotificationSettin
               )}
               {catCount > 0 && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[9px] font-mono font-black leading-none ${
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-black leading-none ${
                     isActive ? 'bg-white/25 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
                 >

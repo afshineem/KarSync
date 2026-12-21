@@ -1366,12 +1366,12 @@ export function FinancialsView() {
                             <div className="flex items-center gap-1.5 text-xs font-extrabold">
                               <span className="truncate">{getFinancialYearDisplayTitle(fy, language)}</span>
                               {isClosed ? (
-                                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center gap-0.5">
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center gap-0.5">
                                   <Lock className="w-2.5 h-2.5" />
                                   {language === 'ku' ? 'داخراو' : language === 'en' ? 'Closed' : 'بسته‌شده'}
                                 </span>
                               ) : fy.isDefault ? (
-                                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                                   {language === 'ku' ? 'چالاک' : language === 'en' ? 'Active' : 'جاری'}
                                 </span>
                               ) : null}
@@ -1921,29 +1921,31 @@ export function FinancialsView() {
           })}
         </div>
 
-        {/* Right side helper dock: Custom Range, New Account */}
+        {/* Right side helper dock: Custom Range (shown on non-analytics tabs where inline period switcher isn't rendered), New Account */}
         <div className="flex items-center gap-2 flex-wrap">
           
           {/* Custom Date Range Filter */}
-          <button
-            type="button"
-            onClick={() => {
-              setTempFromDate(fromDate);
-              setTempToDate(toDate);
-              setIsDateRangeModalOpen(true);
-            }}
-            className={`h-[52px] sm:h-[56px] px-3.5 rounded-2xl border transition-all duration-200 flex items-center gap-2 text-xs font-bold cursor-pointer active:scale-95 ${
-              filterMode === 'custom'
-                ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/25'
-                : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-            title={c.customDateRange}
-          >
-            <CalendarRange className="w-4 h-4" />
-            <span className="hidden sm:inline">
-              {filterMode === 'custom' ? `${fromDate} - ${toDate}` : c.dateRange}
-            </span>
-          </button>
+          {activeSection !== 'analytics' && (
+            <button
+              type="button"
+              onClick={() => {
+                setTempFromDate(fromDate);
+                setTempToDate(toDate);
+                setIsDateRangeModalOpen(true);
+              }}
+              className={`h-[52px] sm:h-[56px] px-3.5 rounded-2xl border transition-all duration-200 flex items-center gap-2 text-xs font-bold cursor-pointer active:scale-95 ${
+                filterMode === 'custom'
+                  ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/25'
+                  : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+              title={c.customDateRange}
+            >
+              <CalendarRange className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {filterMode === 'custom' ? `${fromDate} - ${toDate}` : c.dateRange}
+              </span>
+            </button>
+          )}
 
           {/* New Account Button (Accessible in Accounts section or always) */}
           {canManageAccounting && (
@@ -2246,7 +2248,7 @@ export function FinancialsView() {
 
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-end">
-                        <span className="text-[9px] text-slate-400 block font-bold">{c.dueBalance}</span>
+                        <span className="text-[10px] text-slate-400 block font-bold">{c.dueBalance}</span>
                         <span className={`font-mono font-black text-xs sm:text-sm block ${wf.netBalanceDue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                           {formatCurrency(wf.netBalanceDue, currency, language)}
                         </span>
@@ -2435,7 +2437,7 @@ export function FinancialsView() {
       {/* Counterparties Modal */}
       {isCounterpartiesModalOpen && (
         <div 
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsCounterpartiesModalOpen(false);
           }}
@@ -2581,7 +2583,7 @@ export function FinancialsView() {
       {/* Date Range Selection Modal */}
       {isDateRangeModalOpen && (
         <div 
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsDateRangeModalOpen(false);
           }}

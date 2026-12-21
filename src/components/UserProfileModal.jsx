@@ -183,7 +183,7 @@ export function UserProfileModal({ isOpen, onClose }) {
 
   return (
     <div 
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-0 sm:p-4 print:p-0 animate-in fade-in duration-150"
+      className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-0 sm:p-4 print:p-0 animate-in fade-in duration-150"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

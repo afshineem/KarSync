@@ -225,7 +225,7 @@ export function FloatingSetupChecklist() {
       {/* Backdrop overlay when expanded on mobile */}
       {isExpanded && (
         <div 
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-200"
+          className="fixed inset-0 z-40 bg-slate-900/40 transition-opacity duration-200"
           onClick={() => setIsExpanded(false)}
         />
       )}

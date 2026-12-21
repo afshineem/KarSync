@@ -395,12 +395,12 @@ export default function ChequesManagementSection({ language: propLanguage }) {
                             {formatDateDisplay(chk.dueDate, lang, numberFormat, calendarType)}
                           </div>
                           {isOverdue && (
-                            <span className="text-[9px] font-bold text-rose-500 block">
+                            <span className="text-[10px] font-bold text-rose-500 block">
                               سررسید گذشته
                             </span>
                           )}
                           {isDueToday && (
-                            <span className="text-[9px] font-bold text-amber-500 block">
+                            <span className="text-[10px] font-bold text-amber-500 block">
                               سررسید امروز
                             </span>
                           )}

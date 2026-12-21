@@ -133,7 +133,7 @@ export function OnboardingModal() {
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-slate-900/70 backdrop-blur-md animate-in fade-in duration-200 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-slate-900/70 animate-in fade-in duration-200 select-none"
       dir={direction}
     >
       {/* دیالوگ شیشه‌ای پرچمدار در مرکز صفحه */}

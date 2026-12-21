@@ -9,7 +9,7 @@ export function AboutModal({ isOpen, onClose }) {
 
   return (
     <div 
-      className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-50 flex animate-in fade-in duration-150 no-print flex items-center justify-center p-0 sm:p-4 print:p-0"
+      className="fixed inset-0 bg-slate-950/70 z-50 flex animate-in fade-in duration-150 no-print flex items-center justify-center p-0 sm:p-4 print:p-0"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

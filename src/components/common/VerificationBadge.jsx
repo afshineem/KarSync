@@ -23,7 +23,7 @@ export function VerificationBadge({
   const isApproved = status === 'approved';
 
   const sizeClasses = {
-    xs: 'px-1.5 py-0.5 text-[9px] gap-1',
+    xs: 'px-1.5 py-0.5 text-[10px] gap-1',
     sm: 'px-2 py-0.5 text-[10px] sm:text-[11px] gap-1.5',
     md: 'px-2.5 py-1 text-xs gap-1.5'
   };
@@ -55,7 +55,7 @@ export function VerificationBadge({
 
           {isAmended && (
             <span 
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-[9px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/70 shadow-xs"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/70 shadow-xs"
               title="این سند دارای سابقه اصلاحیه می‌باشد"
             >
               <span>📝</span>
@@ -85,7 +85,7 @@ export function VerificationBadge({
         <span>{language === 'fa' ? 'پیش‌نویس موقت' : language === 'ku' ? 'ڕەشنووس' : 'Draft'}</span>
       </span>
       {showDetails && (
-        <span className="text-[9px] text-amber-600/80 dark:text-amber-400/80 font-normal">
+        <span className="text-[10px] text-amber-600/80 dark:text-amber-400/80 font-normal">
           {language === 'fa' ? 'در انتظار تایید' : 'چاوەڕوانی پەسەند'}
         </span>
       )}
