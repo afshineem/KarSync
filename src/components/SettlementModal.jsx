@@ -1545,7 +1545,10 @@ export function SettlementModal({
     const currentTargetPayable = settlementTypeTab === 'custom'
       ? customNetPayable
       : (settlementMode === 'group' ? autoPeriodGroupCalculations.totalGroupNetDue : autoPeriodIndividualCalculations.totalCumulativeDebt);
-    const isFullSettlement = payAmount >= (currentTargetPayable - 0.001) && currentTargetPayable > 0;
+    const currentGrossCovered = settlementTypeTab === 'custom'
+      ? customSelectedGross
+      : (settlementMode === 'group' ? autoPeriodGroupCalculations.totalGroupGross : autoPeriodIndividualCalculations.grossEarnings);
+    const isFullSettlement = payAmount >= (currentTargetPayable - 0.001) && (currentTargetPayable > 0 || currentGrossCovered > 0);
     const remainingBalance = roundCurrency(Math.max(0, currentTargetPayable - payAmount), currency);
 
     if (settlementMode === 'group' && !supervisorWorker) {
@@ -1876,7 +1879,7 @@ export function SettlementModal({
               }
             } else {
               // Partial settlement (FIFO chronological coverage within the period)
-              let coveredGrossBudget = payAmount + autoPeriodIndividualCalculations.advancesDeducted;
+              let coveredGrossBudget = payAmount + autoPeriodIndividualCalculations.advancesDeducted + effectiveLoanDeduction;
               const sortedLogs = [...autoPeriodIndividualCalculations.unsettledLogs].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
               const logsToSettle = [];
               for (const l of sortedLogs) {
