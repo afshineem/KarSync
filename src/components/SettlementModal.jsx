@@ -9,6 +9,8 @@ import { useProject } from '../context/ProjectContext';
 import { useAuth, usePermissions } from '../context/AuthContext';
 import { pushPaymentsLive, pushLogsLive, pushLoansLive } from '../services/realtimeSync';
 import { generateNextVoucherNumber } from '../services/voucherNumberService';
+import { assertDateWritableForAccounting } from '../services/financialYearService';
+import { emitToast } from '../context/NotificationContext';
 import { 
   getTodayDateString, 
   getCurrentYearMonth, 
@@ -1589,6 +1591,10 @@ export function SettlementModal({
     try {
       const now = new Date();
       const currentTime = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      const fyCheck = await assertDateWritableForAccounting(settlementDate);
+      if (fyCheck.isOutOfRange && fyCheck.warning) {
+        emitToast({ type: 'warning', message: fyCheck.warning });
+      }
       const settlementRecordId = generatePaymentId();
       const voucherNumber = await generateNextVoucherNumber({ date: settlementDate, isDraft: true });
       const targetWorkerObj = settlementMode === 'group' ? supervisorWorker : worker;
@@ -1612,6 +1618,7 @@ export function SettlementModal({
         const customSettlementRecord = {
           id: settlementRecordId,
           projectId: currentProject?.id || DEFAULT_PROJECT_ID,
+          financialYearId: fyCheck.financialYearId,
           userId: user?.id || null,
           workerId: targetWorkerObj.id,
           workerName: targetWorkerObj.name,

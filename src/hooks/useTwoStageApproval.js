@@ -20,6 +20,7 @@ import {
   pushAllTreasuryIncomesToCloud
 } from '../services/realtimeSync';
 import { promoteVoucherToPermanent } from '../services/voucherNumberService';
+import { assertDateWritableForAccounting } from '../services/financialYearService';
 
 /**
  * useTwoStageApproval
@@ -67,8 +68,12 @@ export function useTwoStageApproval() {
     const table = db.table(tableName);
     let permVoucher = null;
     if (table) {
+      const existing = await table.get(cleanRecordId);
+      const docDate = existing?.date || existing?.expenseDate || existing?.createdAt;
+      if (tableName !== 'attendanceLogs' && docDate) {
+        await assertDateWritableForAccounting(docDate);
+      }
       try {
-        const existing = await table.get(cleanRecordId);
         if (existing?.voucherNumber && (existing.voucherNumber.startsWith('T-') || existing.voucherNumber.startsWith('t-'))) {
           permVoucher = await promoteVoucherToPermanent(existing.voucherNumber, existing.date || existing.expenseDate);
           await table.update(cleanRecordId, { voucherNumber: permVoucher });
@@ -120,12 +125,16 @@ export function useTwoStageApproval() {
       throw err;
     }
 
-    // ارتقای اسناد موقت به اسناد دائم پیش از تایید
+    // بررسی قفل سال مالی و ارتقای اسناد موقت به اسناد دائم پیش از تایید
     for (const item of items) {
+      const t = db.table(item.tableName);
+      const recId = item.tableName === 'accountTransfers' ? String(item.recordId).replace(/_(in|out)$/, '') : item.recordId;
+      const rec = await t?.get(recId);
+      const recDate = rec?.date || rec?.expenseDate || rec?.createdAt;
+      if (item.tableName !== 'attendanceLogs' && recDate) {
+        await assertDateWritableForAccounting(recDate);
+      }
       try {
-        const t = db.table(item.tableName);
-        const recId = item.tableName === 'accountTransfers' ? String(item.recordId).replace(/_(in|out)$/, '') : item.recordId;
-        const rec = await t?.get(recId);
         if (rec?.voucherNumber && (rec.voucherNumber.startsWith('T-') || rec.voucherNumber.startsWith('t-'))) {
           const permV = await promoteVoucherToPermanent(rec.voucherNumber, rec.date || rec.expenseDate);
           await t.update(recId, { voucherNumber: permV });
@@ -166,6 +175,15 @@ export function useTwoStageApproval() {
       err.statusCode = 403;
       err.code = 'ROLE_UNAUTHORIZED';
       throw err;
+    }
+
+    const tbl = db.table(tableName);
+    const cleanId = tableName === 'accountTransfers' ? String(recordId).replace(/_(in|out)$/, '') : recordId;
+    const existingRec = tbl ? await tbl.get(cleanId) : null;
+    const origDate = existingRec?.date || existingRec?.expenseDate || null;
+    const nextDate = amendmentData?.date || origDate;
+    if (nextDate || origDate) {
+      await assertDateWritableForAccounting(nextDate || origDate, origDate);
     }
 
     const cleanRecordId = tableName === 'accountTransfers'

@@ -26,7 +26,8 @@ export async function createFullBackupPayload(meta = {}) {
     treasuryIncomes,
     financialAccounts,
     accountTransfers,
-    counterparties
+    counterparties,
+    financialYears
   ] = await Promise.all([
     db.workers ? db.workers.toArray() : [],
     db.attendanceLogs ? db.attendanceLogs.toArray() : [],
@@ -41,7 +42,8 @@ export async function createFullBackupPayload(meta = {}) {
     db.treasuryIncomes ? db.treasuryIncomes.toArray() : [],
     db.financialAccounts ? db.financialAccounts.toArray() : [],
     db.accountTransfers ? db.accountTransfers.toArray() : [],
-    db.counterparties ? db.counterparties.toArray() : []
+    db.counterparties ? db.counterparties.toArray() : [],
+    db.financialYears ? db.financialYears.toArray() : []
   ]);
 
   const exportedAt = new Date().toISOString();
@@ -56,11 +58,12 @@ export async function createFullBackupPayload(meta = {}) {
     categoriesCount: expenseCategories.length,
     accountsCount: financialAccounts.length,
     transfersCount: accountTransfers.length,
-    counterpartiesCount: counterparties.length
+    counterpartiesCount: counterparties.length,
+    financialYearsCount: financialYears.length
   };
 
   return {
-    version: 6,
+    version: 7,
     appName: 'KarSync',
     exportedAt,
     currency: 'IQD',
@@ -80,7 +83,8 @@ export async function createFullBackupPayload(meta = {}) {
       treasuryIncomes,
       financialAccounts,
       accountTransfers,
-      counterparties
+      counterparties,
+      financialYears
     }
   };
 }
@@ -306,7 +310,8 @@ export async function importDatabaseFromJSON(jsonText, mode = 'replace') {
     treasuryIncomes = [],
     financialAccounts = [],
     accountTransfers = [],
-    counterparties = []
+    counterparties = [],
+    financialYears = []
   } = parsed.data;
 
   // Build list of valid tables to include in the transaction
@@ -325,7 +330,8 @@ export async function importDatabaseFromJSON(jsonText, mode = 'replace') {
     { table: db.treasuryIncomes, data: treasuryIncomes },
     { table: db.financialAccounts, data: financialAccounts },
     { table: db.accountTransfers, data: accountTransfers },
-    { table: db.counterparties, data: counterparties }
+    { table: db.counterparties, data: counterparties },
+    { table: db.financialYears, data: financialYears }
   ];
 
   for (const item of registeredMap) {

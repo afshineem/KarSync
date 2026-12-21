@@ -18,6 +18,7 @@ import {
   pushAllExpenseCategoriesToCloud
 } from '../services/realtimeSync';
 import { AddExpenseModal } from './AddExpenseModal';
+import { assertDateWritableForAccounting } from '../services/financialYearService';
 import ExpenseRecycleBinModal from './ExpenseRecycleBinModal';
 import ExpenseAnalyticsModal from './ExpenseAnalyticsModal';
 import * as XLSX from 'xlsx';
@@ -818,11 +819,17 @@ export function ExpensesView() {
       return;
     }
     try {
+      await assertDateWritableForAccounting(expenseToDelete.expenseDate || expenseToDelete.date || expenseToDelete.createdAt);
       await softDeleteExpenseLive(expenseToDelete.id);
       setToastMsg(copy.toastMovedToTrash);
       setTimeout(() => setToastMsg(''), 3000);
       setExpenseToDelete(null);
     } catch (err) {
+      if (err?.code === 'FISCAL_YEAR_CLOSED') {
+        alert(err.message);
+        setExpenseToDelete(null);
+        return;
+      }
       console.error('Delete expense error:', err);
     }
   };

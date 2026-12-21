@@ -7,6 +7,8 @@ import { useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
 import { pushPaymentsLive, pushLoansLive } from '../services/realtimeSync';
 import { generateNextVoucherNumber } from '../services/voucherNumberService';
+import { assertDateWritableForAccounting } from '../services/financialYearService';
+import { emitToast } from '../context/NotificationContext';
 import { 
   getTodayDateString, 
   getCurrentYearMonth, 
@@ -654,12 +656,17 @@ export function AdvancePaymentModal({
         ? (customBonusTitle.trim() || (bonusPreset === "nowruz" ? c.bonusPresetNowruz : bonusPreset === "good_job" ? c.bonusPresetGoodJob : bonusPreset === "management" ? c.bonusPresetManagement : c.bonusPresetOther))
         : null;
 
+      const fyCheck = await assertDateWritableForAccounting(date);
+      if (fyCheck.isOutOfRange && fyCheck.warning) {
+        emitToast({ type: 'warning', message: fyCheck.warning });
+      }
       const paymentId = generatePaymentId();
       const voucherNumber = await generateNextVoucherNumber({ date, isDraft: true });
 
       const newPayment = {
         id: paymentId,
         projectId: targetProjectId,
+        financialYearId: fyCheck.financialYearId,
         userId: user?.id || null,
         workerId: String(workerId),
         workerName,

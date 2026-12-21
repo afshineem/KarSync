@@ -10,6 +10,8 @@ import { useAuth, usePermissions } from '../context/AuthContext';
 import { pushExpenseLive, uploadExpenseReceipt, pushAllExpenseCategoriesToCloud, pushExpenseCategoryLive } from '../services/realtimeSync';
 import { formatCurrency, formatDateDisplay, formatFullDateWithWeekday } from '../utils/formatters';
 import { generateNextVoucherNumber } from '../services/voucherNumberService';
+import { assertDateWritableForAccounting } from '../services/financialYearService';
+import { emitToast } from '../context/NotificationContext';
 import { 
   PlusCircle, 
   X, 
@@ -852,6 +854,11 @@ export function AddExpenseModal({ isOpen = true, onClose, expenseToEdit = null, 
       const finalCategoryId = formData.categoryId || formData.subCategoryId || formData.mainCategoryId || null;
       const expenseDate = formData.expenseDate || new Date().toISOString().slice(0, 10);
 
+      const fyCheck = await assertDateWritableForAccounting(expenseDate, expenseToEdit?.expenseDate || null);
+      if (fyCheck.isOutOfRange && fyCheck.warning) {
+        emitToast({ type: 'warning', message: fyCheck.warning });
+      }
+
       let voucherNumber = expenseToEdit?.voucherNumber || null;
       if (!voucherNumber) {
         voucherNumber = await generateNextVoucherNumber({ date: expenseDate, isDraft: true });
@@ -860,6 +867,7 @@ export function AddExpenseModal({ isOpen = true, onClose, expenseToEdit = null, 
       const expenseRecord = {
         id: expenseToEdit?.id || generateExpenseId(),
         projectId: activeProjectId,
+        financialYearId: fyCheck.financialYearId ?? expenseToEdit?.financialYearId ?? null,
         userId: 'default_user',
         sectionId: formData.sectionId || null,
         categoryId: finalCategoryId,

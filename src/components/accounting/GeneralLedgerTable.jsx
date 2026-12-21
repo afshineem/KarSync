@@ -985,6 +985,12 @@ export function GeneralLedgerTable({
     } else if (tx.category === 'account_transfer') {
       categoryBadgeClass = 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/80';
       shortCatLabel = txt.catShortTransfer;
+    } else if (tx.category === 'fiscal_opening') {
+      categoryBadgeClass = 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/50 dark:border-emerald-700/70 font-black';
+      shortCatLabel = language === 'ku' ? 'سەندی کردنەوە' : language === 'en' ? 'Opening Entry' : 'سند افتتاحیه';
+    } else if (tx.category === 'fiscal_closing') {
+      categoryBadgeClass = 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/50 dark:border-amber-700/70 font-black';
+      shortCatLabel = language === 'ku' ? 'سەندی داخستن' : language === 'en' ? 'Closing Entry' : 'سند اختتامیه';
     }
 
     const primaryDisplayTitle = (tx.category === 'worker_settlement' || tx.category === 'advance_payment' || tx.category === 'worker_bonus')
@@ -995,7 +1001,11 @@ export function GeneralLedgerTable({
       <tr
         key={tx.id + '_' + idx}
         className={`transition-colors ${
-          isSelected
+          tx.isFiscalEntry
+            ? tx.fiscalEntryKind === 'closing'
+              ? 'bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-50 dark:hover:bg-amber-950/45'
+              : 'bg-emerald-50/60 dark:bg-emerald-950/25 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+            : isSelected
             ? 'bg-emerald-50/80 dark:bg-emerald-950/35'
             : idx % 2 === 1
             ? 'bg-slate-100/70 dark:bg-slate-800/45 hover:bg-sky-50/60 dark:hover:bg-slate-800/75'

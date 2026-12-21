@@ -139,6 +139,73 @@ db.version(24).stores({
   financialYears: 'id, projectId, title, calendarType, startDate, endDate, status, isDefault, createdAt'
 });
 
+db.version(25).stores({
+  financialYears: 'id, workspaceId, projectId, code, title, calendarType, startDate, endDate, status, isDefault, previousYearId, deletedAt, createdAt'
+}).upgrade(async tx => {
+  const table = tx.table('financialYears');
+  const existing = await table.toArray();
+  if (!existing || existing.length === 0) return;
+
+  const preferredCal = (() => {
+    try {
+      const c = localStorage.getItem('karsync_calendar_type');
+      if (c === 'jalali' || c === 'gregorian') return c;
+      const lang = localStorage.getItem('workshop_lang') || localStorage.getItem('karsync_language');
+      return lang === 'fa' ? 'jalali' : 'gregorian';
+    } catch (_) {
+      return 'gregorian';
+    }
+  })();
+
+  // Sort so closed years & default years & preferred calendar are kept first
+  const sorted = [...existing].sort((a, b) => {
+    if (a.status === 'closed' && b.status !== 'closed') return -1;
+    if (b.status === 'closed' && a.status !== 'closed') return 1;
+    if (a.isDefault && !b.isDefault) return -1;
+    if (b.isDefault && !a.isDefault) return 1;
+    if (a.calendarType === preferredCal && b.calendarType !== preferredCal) return -1;
+    if (b.calendarType === preferredCal && a.calendarType !== preferredCal) return 1;
+    return (a.createdAt || '').localeCompare(b.createdAt || '');
+  });
+
+  const kept = [];
+  let hasDefault = false;
+
+  for (const fy of sorted) {
+    if (fy.deletedAt) continue;
+    const overlapsKept = kept.some(
+      (k) => fy.startDate && fy.endDate && k.startDate && k.endDate && !(fy.endDate < k.startDate || fy.startDate > k.endDate)
+    );
+    // Remove legacy overlapping auto-seeded open duplicates safely
+    if (overlapsKept && fy.status !== 'closed') {
+      await table.delete(fy.id);
+      continue;
+    }
+
+    const codeMatch = String(fy.startDisplay || fy.startDate || '').match(/(\d{4})/);
+    const derivedCode = fy.code || (codeMatch ? codeMatch[1] : String(new Date().getFullYear()));
+    const isDef = fy.isDefault && !hasDefault && fy.status !== 'closed';
+    if (isDef) hasDefault = true;
+
+    const normalized = {
+      ...fy,
+      workspaceId: '__workspace__',
+      projectId: '__workspace__',
+      code: derivedCode,
+      isDefault: isDef,
+      deletedAt: null
+    };
+    await table.put(normalized);
+    kept.push(normalized);
+  }
+
+  // Ensure at least one open year is default
+  if (!hasDefault && kept.length > 0) {
+    const firstOpen = kept.find((y) => y.status !== 'closed') || kept[0];
+    await table.update(firstOpen.id, { isDefault: true });
+  }
+});
+
 // Helper to generate UUIDs
 export function generateId() {
   return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 9);

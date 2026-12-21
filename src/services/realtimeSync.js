@@ -1781,6 +1781,8 @@ function subscribeToRealtime() {
         await pullCounterpartiesLive(false);
       } else if (key === getScopedSettingKey('app_global_overdraft_policy')) {
         await pullGlobalOverdraftPolicyLive();
+      } else if (key === getScopedSettingKey('app_financial_years')) {
+        await pullFinancialYearsLive(true);
       } else if (key === getScopedSettingKey('app_projects')) {
         await pullProjectsLive(false);
       } else if (key === getScopedSettingKey('app_project_sections')) {
@@ -3008,7 +3010,8 @@ function getTrackedSettingsSpec() {
     { key: getScopedSettingKey('app_cheques'), pull: () => pullChequesLive(true) },
     { key: getScopedSettingKey('app_chequebooks'), pull: () => pullChequebooksLive(true) },
     { key: getScopedSettingKey('app_contracts'), pull: () => pullContractsLive(true) },
-    { key: getScopedSettingKey('app_global_overdraft_policy'), pull: () => pullGlobalOverdraftPolicyLive() }
+    { key: getScopedSettingKey('app_global_overdraft_policy'), pull: () => pullGlobalOverdraftPolicyLive() },
+    { key: getScopedSettingKey('app_financial_years'), pull: () => pullFinancialYearsLive(true) }
   ];
 }
 
@@ -5346,17 +5349,20 @@ export async function syncFinancialDataLive() {
     await pullChequebooksLive(true);
     await pullContractsLive(true);
     await pullGlobalOverdraftPolicyLive();
+    await pullFinancialYearsLive(true);
     const ctx = getActiveWorkspaceContext();
     if (ctx.isLegacyOwner) {
       await pushAllFinancialAccountsToCloud();
       await pushAllTreasuryIncomesToCloud();
       await pushAllAccountTransfersToCloud();
       await pushAllCounterpartiesToCloud();
+      await pushAllFinancialYearsToCloud();
     }
     window.dispatchEvent(new CustomEvent('workshop-accounts-sync'));
     window.dispatchEvent(new CustomEvent('workshop-incomes-sync'));
     window.dispatchEvent(new CustomEvent('workshop-transfers-sync'));
     window.dispatchEvent(new CustomEvent('workshop-counterparties-sync'));
+    window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
     return { success: true };
   } catch (err) {
     console.warn('syncFinancialDataLive warning:', err);
@@ -6088,4 +6094,122 @@ export async function deleteContractLive(contractId) {
   } catch (err) {
     console.warn('deleteContractLive warning:', err);
   }
+}
+
+// ========================================================
+// FINANCIAL YEARS SYNC (Stored in Supabase settings: app_financial_years)
+// ========================================================
+let isPullingFinancialYears = false;
+let lastFinancialYearsPullTime = 0;
+
+export async function pullFinancialYearsLive(force = false) {
+  if (!navigator.onLine || !db.financialYears) return [];
+  const now = Date.now();
+  if (isPullingFinancialYears) return [];
+  if (!force && now - lastFinancialYearsPullTime < 2000) return [];
+  isPullingFinancialYears = true;
+  lastFinancialYearsPullTime = now;
+
+  try {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('setting_value')
+      .eq('setting_key', getScopedSettingKey('app_financial_years'))
+      .maybeSingle();
+
+    if (!error && data?.setting_value) {
+      const cloudYears = JSON.parse(data.setting_value);
+      if (Array.isArray(cloudYears)) {
+        const cloudIds = new Set(cloudYears.filter((y) => y?.id && !y.deletedAt).map((y) => y.id));
+        await db.transaction('rw', db.financialYears, async () => {
+          for (const fy of cloudYears) {
+            if (!fy?.id) continue;
+            if (fy.deletedAt) {
+              await db.financialYears.delete(fy.id);
+              continue;
+            }
+            const existing = await db.financialYears.get(fy.id);
+            const cloudTs = new Date(fy.updatedAt || fy.createdAt || 0).getTime();
+            const localTs = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : 0;
+            if (!existing || cloudTs >= localTs) {
+              await db.financialYears.put({
+                ...fy,
+                workspaceId: '__workspace__',
+                projectId: '__workspace__',
+                deletedAt: null
+              });
+            }
+          }
+          const locals = await db.financialYears.toArray();
+          for (const loc of locals) {
+            if (!cloudIds.has(loc.id)) {
+              const isRecent = loc.createdAt && (Date.now() - new Date(loc.createdAt).getTime() < 15000);
+              if (!isRecent) {
+                await db.financialYears.delete(loc.id);
+              }
+            }
+          }
+        });
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+        }
+        return cloudYears;
+      }
+    }
+  } catch (err) {
+    console.warn('pullFinancialYearsLive warning:', err);
+  } finally {
+    isPullingFinancialYears = false;
+  }
+  return [];
+}
+
+export async function pushAllFinancialYearsToCloud() {
+  if (!db.financialYears) return;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+  }
+  if (!navigator.onLine) return;
+
+  try {
+    const locals = (await db.financialYears.toArray()).filter((y) => !y.deletedAt);
+    await supabase.from('settings').upsert({
+      setting_key: getScopedSettingKey('app_financial_years'),
+      setting_value: JSON.stringify(locals),
+      updated_at: new Date().toISOString()
+    });
+    broadcastSyncEvent('settings');
+  } catch (err) {
+    console.warn('pushAllFinancialYearsToCloud warning:', err);
+  }
+}
+
+export async function pushFinancialYearLive(fyRecord) {
+  if (!fyRecord?.id || !db.financialYears) return;
+  try {
+    await db.financialYears.put({
+      ...fyRecord,
+      workspaceId: '__workspace__',
+      projectId: '__workspace__',
+      deletedAt: null
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+    }
+  } catch (_) {}
+
+  await pushAllFinancialYearsToCloud();
+}
+
+export async function deleteFinancialYearLive(fyId) {
+  if (!fyId || !db.financialYears) return;
+  try {
+    await db.financialYears.delete(fyId);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+    }
+  } catch (_) {}
+
+  await pushAllFinancialYearsToCloud();
 }

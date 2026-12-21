@@ -169,7 +169,8 @@ export async function performWorkspaceFactoryReset({ user }) {
           'app_cheques',
           'app_chequebooks',
           'app_contracts',
-          'app_tasks'
+          'app_tasks',
+          'app_financial_years'
         ];
         await supabase.from('settings').delete().in('setting_key', legacyBaseKeys);
       } else {
@@ -200,7 +201,8 @@ export async function performWorkspaceFactoryReset({ user }) {
             'app_cheques',
             'app_chequebooks',
             'app_contracts',
-            'app_tasks'
+            'app_tasks',
+            'app_financial_years'
           ];
           const scopedKeys = baseKeys.map((k) => `${k}_ws_${scopeId}`);
           await supabase.from('settings').delete().in('setting_key', scopedKeys);
