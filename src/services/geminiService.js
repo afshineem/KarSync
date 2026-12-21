@@ -10,10 +10,10 @@ import { getGeminiToolDeclarations, executeAiDatabaseTool } from './aiDatabaseTo
 const STORAGE_KEY = 'karsync_gemini_api_key';
 const AI_PROXY_ENDPOINT = '/api/ai';
 const DEFAULT_MODELS = [
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite',
   'gemini-flash-latest'
 ];
 

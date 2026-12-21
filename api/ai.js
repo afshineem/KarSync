@@ -1,9 +1,11 @@
 const ALLOWED_MODELS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-latest',
   'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-flash-latest'
+  'gemini-2.5-flash'
 ]);
 
 /**
@@ -35,8 +37,8 @@ export default async function handler(req, res) {
     }
   }
 
-  const requestedModel = typeof body?.model === 'string' ? body.model.trim() : 'gemini-2.5-flash-lite';
-  const model = ALLOWED_MODELS.has(requestedModel) ? requestedModel : 'gemini-2.5-flash-lite';
+  const requestedModel = typeof body?.model === 'string' ? body.model.trim() : 'gemini-3.5-flash-lite';
+  const model = ALLOWED_MODELS.has(requestedModel) ? requestedModel : 'gemini-3.5-flash-lite';
 
   if (!Array.isArray(body?.contents) || body.contents.length === 0) {
     return res.status(400).json({ error: { message: 'Missing or empty contents array.' } });
