@@ -650,26 +650,26 @@ export function LoginView({ theme, toggleTheme }) {
       {/* ─────────────────────────────────────────────────────────────────── */}
       {/* 1. TOP FLOATING LIQUID GLASS CONTROL BAR                           */}
       {/* ─────────────────────────────────────────────────────────────────── */}
-      <header className="relative z-20 w-full max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <header className="relative z-20 w-full max-w-5xl mx-auto flex items-center justify-between gap-1.5 sm:gap-3">
         {/* Mini Brand Pill */}
-        <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+        <div className="inline-flex items-center gap-2 sm:gap-2.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] shrink-0">
           <img
             src="/karsync-icon-192.png"
             alt="KarSync"
-            className="w-6 h-6 object-contain drop-shadow-xs"
+            className="w-6 h-6 object-contain drop-shadow-sm shrink-0"
           />
-          <span className="font-black text-sm tracking-tight text-slate-900 dark:text-white">
+          <span className="font-black text-xs sm:text-sm tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
             KarSync
           </span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20">
+          <span className="hidden sm:inline-flex text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 whitespace-nowrap">
             {copy.versionBadge}
           </span>
         </div>
 
         {/* Language & Theme Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           {/* Segmented Language Pill */}
-          <div className="inline-flex items-center bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-1 rounded-2xl border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] gap-1">
+          <div className="inline-flex items-center bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-1 rounded-2xl border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] gap-0.5 sm:gap-1">
             <Languages className="w-3.5 h-3.5 text-slate-400 ms-2 me-0.5 hidden sm:block" />
             {languagesList.map((lang) => {
               const active = language === lang.code;
@@ -678,7 +678,7 @@ export function LoginView({ theme, toggleTheme }) {
                   key={lang.code}
                   type="button"
                   onClick={() => changeLanguage(lang.code)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all duration-300 ease-in-out cursor-pointer ${
+                  className={`px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold rounded-xl transition-all duration-300 ease-in-out cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-sky-500 text-white shadow-sm shadow-sky-500/25'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
@@ -697,7 +697,7 @@ export function LoginView({ theme, toggleTheme }) {
               onClick={toggleTheme}
               title={theme === 'dark' ? copy.themeLight : copy.themeDark}
               aria-label={theme === 'dark' ? copy.themeLight : copy.themeDark}
-              className="w-10 h-10 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 text-slate-700 dark:text-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-sky-500/40 hover:scale-105 active:scale-95 transition-all duration-300 flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 text-slate-700 dark:text-slate-200 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:border-sky-500/40 hover:scale-105 active:scale-95 transition-all duration-300 flex items-center justify-center cursor-pointer"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4.5 h-4.5 text-amber-400" />

@@ -66,20 +66,81 @@
     font-feature-settings: "ss01" 0;
   }
 
-  /* When Latin digits mode is active or font-mono / data-latin-digits is used, Exo 2 is enforced */
+  /* When Latin digits mode is active or font-mono / data-latin-digits is used, Exo 2 is enforced for digits while preserving Noto Sans Arabic letter-joining */
   .font-mono, 
   [data-latin-digits], 
   html[data-number-format="latin"] .font-mono,
   input[type="number"],
   .tabular-nums {
-    font-family: 'Exo 2', ui-monospace, SFMono-Regular, monospace !important;
+    font-family: 'Exo 2', 'Noto Sans Arabic', ui-monospace, SFMono-Regular, monospace !important;
     font-feature-settings: "ss01" 0, "tnum" 1 !important;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
+  }
+
+  /* Prevent positive letter-spacing from breaking Arabic/Persian/Kurdish cursive joining inside .font-mono spans */
+  html[dir="rtl"] .font-mono,
+  html[dir="rtl"] [data-latin-digits],
+  html[dir="rtl"] .tabular-nums {
+    letter-spacing: 0 !important;
   }
 
   /* Keep input fields and mono blocks clean for inputting numbers */
   input, textarea, select {
     font-feature-settings: "ss01" 0 !important;
+  }
+}
+
+@keyframes karsyncEnter {
+  from {
+    opacity: var(--ks-enter-opacity, 1);
+    transform: translate3d(var(--ks-enter-x, 0), var(--ks-enter-y, 0), 0) scale(var(--ks-enter-scale, 1));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@layer utilities {
+  .outline-hidden {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-in {
+    animation-name: karsyncEnter;
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+  .fade-in {
+    --ks-enter-opacity: 0;
+  }
+  .zoom-in-95 {
+    --ks-enter-scale: 0.95;
+  }
+  .zoom-in-90 {
+    --ks-enter-scale: 0.9;
+  }
+  .slide-in-from-top {
+    --ks-enter-y: -8px;
+  }
+  .slide-in-from-top-2 {
+    --ks-enter-y: -8px;
+  }
+  .slide-in-from-bottom {
+    --ks-enter-y: 8px;
+  }
+  .slide-in-from-bottom-2 {
+    --ks-enter-y: 8px;
   }
 }
 

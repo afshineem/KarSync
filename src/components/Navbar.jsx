@@ -137,7 +137,7 @@ export function Navbar({
                 />
               </div>
               
-              <div>
+              <div className="md:hidden lg:block">
                 <h1 className="font-black text-sm sm:text-base md:text-lg leading-tight tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
                   KarSync
                 </h1>
@@ -147,9 +147,9 @@ export function Navbar({
               </div>
             </div>
 
-            {/* Desktop Navigation Tabs (Apple Liquid Glass Dock - Absolute Center Aligned) */}
-            <div className="hidden md:flex items-center justify-center absolute left-1/2 -translate-x-1/2 pointer-events-auto">
-              <nav className="flex items-center gap-1.5 bg-white/40 dark:bg-white/[0.05] backdrop-blur-2xl backdrop-saturate-200 p-1.5 sm:p-2 rounded-2xl border border-white/80 dark:border-white/10 shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.9),0_4px_20px_rgba(0,0,0,0.08)] dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1),0_2px_12px_0_rgba(0,0,0,0.3)]">
+            {/* Desktop Navigation Tabs (Apple Liquid Glass Dock - Flex centered on md/lg to prevent overlap, absolute centered on xl+) */}
+            <div className="hidden md:flex flex-1 xl:flex-none items-center justify-center xl:absolute xl:left-1/2 xl:-translate-x-1/2 pointer-events-auto min-w-0">
+              <nav className="flex items-center gap-1 lg:gap-1.5 bg-white/40 dark:bg-white/[0.05] backdrop-blur-2xl backdrop-saturate-200 p-1 lg:p-1.5 rounded-2xl border border-white/80 dark:border-white/10 shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.9),0_4px_20px_rgba(0,0,0,0.08)] dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1),0_2px_12px_0_rgba(0,0,0,0.3)]">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive =
@@ -162,9 +162,9 @@ export function Navbar({
                         onClick={() => setActiveTab(item.id)}
                         data-tour={`nav-${item.id}`}
                         aria-label={item.label}
-                        className={`relative p-2.5 rounded-xl transition-all duration-300 ease-in-out flex items-center gap-2 ${
+                        className={`relative p-2 lg:p-2.5 rounded-xl transition-all duration-300 ease-in-out flex items-center gap-1.5 lg:gap-2 ${
                           isActive
-                            ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white shadow-lg shadow-sky-500/30 scale-105 font-bold border border-sky-400/30'
+                            ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white shadow-lg shadow-sky-500/30 font-bold border border-sky-400/30'
                             : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.08]'
                         }`}
                       >
@@ -172,22 +172,17 @@ export function Navbar({
                         
                         {/* Subtle text label on active tab */}
                         {isActive && (
-                          <span className="text-xs font-bold px-1 animate-in fade-in zoom-in-95 duration-200 whitespace-nowrap">
+                          <span className="text-xs font-bold px-0.5 lg:px-1 animate-in fade-in zoom-in-95 duration-200 whitespace-nowrap">
                             {item.label}
                           </span>
                         )}
 
                         {/* Pro badge for restricted tabs on basic plan */}
                         {!isPremium && (item.id === 'expenses' || item.id === 'accounting') && (
-                          <span className="px-1.5 py-0.5 rounded-md text-[9px] font-black bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 uppercase tracking-wider shadow-xs flex items-center gap-0.5">
+                          <span className="px-1 lg:px-1.5 py-0.5 rounded-md text-[9px] font-black bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 uppercase tracking-wider shadow-xs flex items-center gap-0.5">
                             <Crown className="w-2.5 h-2.5" />
-                            PRO
+                            <span className="hidden lg:inline">PRO</span>
                           </span>
-                        )}
-
-                        {/* Active dot indicator */}
-                        {isActive && (
-                          <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-sky-200 rounded-full shadow-xs"></span>
                         )}
                       </button>
 
@@ -205,7 +200,7 @@ export function Navbar({
             </div>
 
             {/* Right Controls: Compact ProjectSwitcher + AI Assistant + Notification Bell + Settings Dropdown Trigger */}
-            <div className="flex items-center gap-2 flex-shrink-0 relative">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 relative">
               <div data-tour="project-switcher" className="inline-flex">
                 <ProjectSwitcher />
               </div>
@@ -289,7 +284,7 @@ export function Navbar({
                     </div>
                   )}
                   {/* Active Online / Synced indicator badge */}
-                  <span className="absolute -bottom-0.5 -end-0.5 w-3 h-3 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full shadow-2xs" />
+                  <span className="absolute bottom-0 end-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full shadow-2xs" />
                 </button>
 
                 {/* Sleek Liquid Glass Settings Dropdown */}
@@ -311,7 +306,7 @@ export function Navbar({
 
       {/* Floating Bottom Navigation Bar for Mobile (Apple Liquid Glass Dock) */}
       <nav className="md:hidden fixed bottom-3 inset-x-3 max-w-md mx-auto z-40 no-print">
-        <div className="bg-white/70 dark:bg-slate-950/70 backdrop-blur-3xl backdrop-saturate-200 border border-slate-200/60 dark:border-white/15 rounded-3xl shadow-[0_12px_40px_0_rgba(0,0,0,0.2),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_12px_40px_0_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.15)] p-1.5 sm:p-2 flex items-center justify-between gap-1">
+        <div className="bg-white/75 dark:bg-slate-950/75 backdrop-blur-3xl backdrop-saturate-200 border border-slate-200/60 dark:border-white/15 rounded-3xl shadow-[0_12px_40px_0_rgba(0,0,0,0.2),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_12px_40px_0_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.15)] p-1.5 sm:p-2 flex items-center justify-between gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -327,18 +322,18 @@ export function Navbar({
                 title={item.label}
                 className={`relative flex-1 flex items-center justify-center py-2.5 rounded-2xl transition-all duration-200 active:scale-95 ${
                   isActive
-                    ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white shadow-lg shadow-sky-500/35 border border-sky-400/30 scale-105'
+                    ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white shadow-lg shadow-sky-500/35 border border-sky-400/30'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/10'
                 }`}
               >
-                <Icon className="w-6 h-6 sm:w-6.5 sm:h-6.5 flex-shrink-0" />
+                <Icon className="w-5.5 h-5.5 sm:w-6 sm:h-6 flex-shrink-0" />
                 {!isPremium && (item.id === 'expenses' || item.id === 'accounting') && (
                   <span className="absolute -top-1 -end-1 px-1 py-0.5 rounded text-[8px] font-black bg-amber-400 text-slate-950 uppercase">
                     PRO
                   </span>
                 )}
                 {isActive && (
-                  <span className="absolute -bottom-1 w-1.5 h-1.5 bg-white rounded-full shadow-xs" />
+                  <span className="absolute bottom-1 w-4 h-0.5 bg-white/90 rounded-full" />
                 )}
               </button>
             );

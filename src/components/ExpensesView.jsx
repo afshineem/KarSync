@@ -1146,7 +1146,7 @@ export function ExpensesView() {
 
                   {/* Active dot indicator */}
                   {isActive && (
-                    <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-white rounded-full shadow-xs"></span>
+                    <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-5 h-0.5 bg-white/85 rounded-full"></span>
                   )}
                 </button>
 

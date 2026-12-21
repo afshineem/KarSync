@@ -1068,9 +1068,12 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-ping" />
                         <span className="font-bold text-sky-600 dark:text-sky-400">
-                          {timeZone === 'Asia/Tehran' ? (language === 'fa' ? 'تهران' : language === 'ku' ? 'تاران' : 'Tehran') :
+                          {timeZone === 'auto' ? (language === 'fa' ? 'منطقه زمانی خودکار سیستم' : language === 'ku' ? 'کاتی خۆکاری سیستەم' : 'Auto (System Time)') :
+                           timeZone === 'Asia/Tehran' ? (language === 'fa' ? 'تهران' : language === 'ku' ? 'تاران' : 'Tehran') :
                            timeZone === 'Asia/Baghdad' ? (language === 'fa' ? 'بغداد' : language === 'ku' ? 'بەغدا' : 'Baghdad') :
                            timeZone === 'Asia/Erbil' ? (language === 'fa' ? 'اربیل / هه‌ولێر' : language === 'ku' ? 'هەولێر' : 'Erbil') :
+                           timeZone === 'Asia/Dubai' ? (language === 'fa' ? 'دبی' : language === 'ku' ? 'دوبەی' : 'Dubai') :
+                           timeZone === 'Asia/Istanbul' ? (language === 'fa' ? 'استانبول' : language === 'ku' ? 'ئیستەنبوڵ' : 'Istanbul') :
                            timeZone}
                         </span>
                       </div>
@@ -1245,30 +1248,36 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                           {language === 'fa' ? 'منطقه زمانی شهر و کارگاه:' : language === 'ku' ? 'ناوچەی کاتی:' : 'Time Zone:'}
                         </label>
-                        <select
-                          value={timeZone}
-                          onChange={(e) => updateAppTimeZone(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-sky-500 transition-all cursor-pointer"
-                        >
-                          <option value="Asia/Tehran">
-                            {language === 'fa' ? 'تهران (ایران - ۳:۳۰+)' : language === 'ku' ? 'تاران (ئێران)' : 'Tehran (UTC+3:30)'}
-                          </option>
-                          <option value="Asia/Baghdad">
-                            {language === 'fa' ? 'بغداد (عراق - ۳:۰۰+)' : language === 'ku' ? 'بەغدا (عێراق)' : 'Baghdad (UTC+3:00)'}
-                          </option>
-                          <option value="Asia/Erbil">
-                            {language === 'fa' ? 'اربیل / هه‌ولێر (اقلیم کردستان - ۳:۰۰+)' : language === 'ku' ? 'هەولێر (کوردستان)' : 'Erbil (UTC+3:00)'}
-                          </option>
-                          <option value="Asia/Dubai">
-                            {language === 'fa' ? 'دبی (امارات - ۴:۰۰+)' : language === 'ku' ? 'دوبەی (ئیمارات)' : 'Dubai (UTC+4:00)'}
-                          </option>
-                          <option value="Asia/Istanbul">
-                            {language === 'fa' ? 'استانبول (ترکیه - ۳:۰۰+)' : language === 'ku' ? 'ئیستەنبوڵ (تورکیا)' : 'Istanbul (UTC+3:00)'}
-                          </option>
-                          <option value="UTC">
-                            {language === 'fa' ? 'ساعت هماهنگ جهانی (UTC)' : language === 'ku' ? 'کاتی گەردوونی (UTC)' : 'UTC (Coordinated Universal Time)'}
-                          </option>
-                        </select>
+                        <div className="relative">
+                          <select
+                            value={timeZone}
+                            onChange={(e) => updateAppTimeZone(e.target.value)}
+                            className="w-full appearance-none ps-3.5 pe-9 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all cursor-pointer"
+                          >
+                            <option value="auto">
+                              {language === 'fa' ? 'خودکار (منطقه زمانی سیستم)' : language === 'ku' ? 'خۆکار (کاتی سیستەم)' : 'Auto (System Time Zone)'}
+                            </option>
+                            <option value="Asia/Tehran">
+                              {language === 'fa' ? 'تهران (ایران - ۳:۳۰+)' : language === 'ku' ? 'تاران (ئێران)' : 'Tehran (UTC+3:30)'}
+                            </option>
+                            <option value="Asia/Baghdad">
+                              {language === 'fa' ? 'بغداد (عراق - ۳:۰۰+)' : language === 'ku' ? 'بەغدا (عێراق)' : 'Baghdad (UTC+3:00)'}
+                            </option>
+                            <option value="Asia/Erbil">
+                              {language === 'fa' ? 'اربیل / هه‌ولێر (اقلیم کردستان - ۳:۰۰+)' : language === 'ku' ? 'هەولێر (کوردستان)' : 'Erbil (UTC+3:00)'}
+                            </option>
+                            <option value="Asia/Dubai">
+                              {language === 'fa' ? 'دبی (امارات - ۴:۰۰+)' : language === 'ku' ? 'دوبەی (ئیمارات)' : 'Dubai (UTC+4:00)'}
+                            </option>
+                            <option value="Asia/Istanbul">
+                              {language === 'fa' ? 'استانبول (ترکیه - ۳:۰۰+)' : language === 'ku' ? 'ئیستەنبوڵ (تورکیا)' : 'Istanbul (UTC+3:00)'}
+                            </option>
+                            <option value="UTC">
+                              {language === 'fa' ? 'ساعت هماهنگ جهانی (UTC)' : language === 'ku' ? 'کاتی گەردوونی (UTC)' : 'UTC (Coordinated Universal Time)'}
+                            </option>
+                          </select>
+                          <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute top-1/2 -translate-y-1/2 end-3" />
+                        </div>
                       </div>
                     </div>
 

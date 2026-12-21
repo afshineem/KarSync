@@ -404,7 +404,7 @@ export function FloatingSetupChecklist() {
           <button
             type="button"
             onClick={() => setIsExpanded(true)}
-            className="group relative flex items-center gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl sm:rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-white/80 dark:border-slate-800 shadow-[0_10px_30px_rgba(0,0,0,0.15)] hover:shadow-[0_15px_35px_rgba(0,0,0,0.22)] hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
+            className="group relative flex items-center gap-2 sm:gap-2.5 px-3 py-2.5 sm:px-4 sm:py-3 max-w-[calc(100vw-88px)] sm:max-w-none rounded-2xl sm:rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-white/80 dark:border-slate-800 shadow-[0_10px_30px_rgba(0,0,0,0.15)] hover:shadow-[0_15px_35px_rgba(0,0,0,0.22)] hover:scale-105 active:scale-95 transition-all duration-300 cursor-pointer"
           >
             {/* Glowing Icon Orb */}
             <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl sm:rounded-full flex items-center justify-center text-white shrink-0 shadow-sm transition-transform group-hover:rotate-12 ${
@@ -416,7 +416,7 @@ export function FloatingSetupChecklist() {
             </div>
 
             {/* Label */}
-            <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+            <span className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100 truncate">
               {t('setupChecklistFloatingBtn') || (language === 'ku' ? 'تەواوکردنی قۆناغەکان' : language === 'fa' ? 'تکمیل مراحل راه‌اندازی' : 'Setup Checklist')}
             </span>
 

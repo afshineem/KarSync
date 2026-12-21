@@ -1262,7 +1262,7 @@ export function FinancialsView() {
   };
 
   return (
-    <div className="space-y-5 select-none pb-12 animate-in fade-in duration-300">
+    <div className="space-y-5 pb-12 animate-in fade-in duration-300">
 
       {/* ======================================================== */}
       {/* 1. TOP HEADER (همگام با زبان طراحی کارسینک و گزارش کارکرد)  */}
