@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getAttendanceLogId, DEFAULT_PROJECT_ID } from '../db/db';
 import { pushLogsLive, deleteLogLive } from '../services/realtimeSync';
@@ -389,61 +390,96 @@ export function EditRecordModal({ log, isOpen, onClose }) {
     }
   };
 
-  const modalContent = (
-    <div 
-      dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[100] bg-slate-900/60 flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden text-slate-900 dark:text-white select-none"
-    >
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[260] px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-bold bg-emerald-600 text-white shadow-emerald-600/30 animate-in fade-in slide-in-from-top-4 duration-200">
-          <Check className="w-5 h-5 shrink-0" />
-          <span>{toastMessage}</span>
+  const modalFooter = (
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {!isSettled ? (
+        <button
+          type="button"
+          onClick={handleDelete}
+          className="px-4 py-2.5 rounded-2xl text-xs font-black text-rose-700 dark:text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 transition-colors flex items-center gap-1.5 cursor-pointer"
+        >
+          <Trash2 className="w-4 h-4" />
+          <span>{copy.delete}</span>
+        </button>
+      ) : (
+        <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300 font-bold px-3 py-2 bg-emerald-500/15 rounded-2xl border border-emerald-400/30">
+          <Lock className="w-3.5 h-3.5" />
+          <span>{copy.settledLockedNotice}</span>
         </div>
       )}
 
-      {/* Header */}
-      <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-xs z-20">
-        <div className="max-w-2xl mx-auto w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-md shadow-sky-500/25 shrink-0">
-              <Edit3 className="w-5 h-5 stroke-[2.2]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                  {copy.editRecordTitle}
-                </h2>
-                {isSettled && (
-                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-900/60 flex items-center gap-1">
-                    <Lock className="w-2.5 h-2.5" />
-                    <span>{copy.settledBadge}</span>
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                {copy.editRecordDesc}
-              </p>
-            </div>
-          </div>
+      <div className="flex items-center gap-2 ms-auto">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-5 py-2.5 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          {copy.cancel} (ESC)
+        </button>
+        {!isSettled ? (
+          <button
+            type="submit"
+            form="edit-record-form"
+            disabled={isSaving || !canModifyDate(log?.date)}
+            className="px-7 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 disabled:opacity-50 text-white rounded-2xl text-xs font-black shadow-lg shadow-sky-500/30 flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+          >
+            {isSaving ? (
+              <span>{copy.savingAttendance}</span>
+            ) : (
+              <>
+                <Check className="w-4 h-4" />
+                <span>{copy.saveChanges}</span>
+              </>
+            )}
+          </button>
+        ) : (
           <button
             type="button"
-            onClick={onClose}
-            className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
-            title={copy.closeEsc}
+            disabled
+            className="px-5 py-2.5 ks-glass-subpanel text-slate-400 dark:text-slate-500 text-xs font-bold flex items-center gap-1.5 cursor-not-allowed opacity-80"
           >
-            <X className="w-5 h-5" />
+            <Lock className="w-3.5 h-3.5" />
+            <span>{copy.unmodifiable}</span>
           </button>
-        </div>
+        )}
       </div>
+    </div>
+  );
 
-      {/* Main Content Area - #f3f6f4 container */}
-      <div className="flex-1 overflow-y-auto bg-[#f3f6f4] dark:bg-slate-950 py-5 px-3 sm:px-6">
-        <div className="max-w-2xl mx-auto w-full space-y-4">
+  return (
+    <>
+      {toastMessage && typeof document !== 'undefined' && createPortal(
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[260] px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-bold bg-emerald-600 text-white shadow-emerald-600/30 animate-in fade-in slide-in-from-top-2 duration-200">
+          <Check className="w-5 h-5 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>,
+        document.body
+      )}
 
+      <LiquidGlassModal
+        isOpen={isOpen}
+        onClose={onClose}
+        dir={direction}
+        size="md"
+        accent="sky"
+        zIndexClass="z-[120]"
+        icon={Edit3}
+        title={copy.editRecordTitle}
+        badge={isSettled ? (
+          <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
+            <Lock className="w-2.5 h-2.5" />
+            <span>{copy.settledBadge}</span>
+          </span>
+        ) : null}
+        subtitle={copy.editRecordDesc}
+        closeLabel={copy.closeEsc}
+        footer={modalFooter}
+        bodyClassName="p-4 sm:p-6 select-none"
+      >
+        <div className="space-y-4">
           {/* Locked Record Notice if Settled */}
           {isSettled && (
-            <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/90 dark:border-emerald-800/80 rounded-2xl flex items-start gap-3 text-xs font-bold text-emerald-800 dark:text-emerald-300 shadow-xs">
+            <div className="p-4 bg-emerald-500/15 border border-emerald-400/30 rounded-2xl flex items-start gap-3 text-xs font-bold text-emerald-800 dark:text-emerald-300 shadow-xs">
               <Lock className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="text-sm font-black">{copy.lockedNoticeTitle}</div>
@@ -455,30 +491,30 @@ export function EditRecordModal({ log, isOpen, onClose }) {
           )}
 
           {/* Worker & Date Overview Card */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800/80 rounded-2xl p-4 sm:p-5 shadow-xs">
+          <div className="ks-glass-card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center font-black text-sm">
+                <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center font-black text-sm">
                   {worker?.name ? worker.name.charAt(0) : <User className="w-4 h-4" />}
                 </div>
                 <div>
                   <div className="text-sm font-black text-slate-900 dark:text-white">
                     {worker?.name || '...'}
                   </div>
-                  <div className="text-xs text-slate-400 font-medium mt-0.5">
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
                     {worker?.role || copy.personnelDefault}
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 px-3 py-2 rounded-xl border border-slate-200/70 dark:border-slate-700/70 text-xs font-bold text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2 ks-glass-subpanel px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                 <Calendar className="w-4 h-4 text-sky-500" />
                 <span>{formatFullDateWithWeekday(log.date, language, numberFormat, calendarType)}</span>
               </div>
             </div>
           </div>
 
-          <form onSubmit={handleSave} className="space-y-4">
+          <form id="edit-record-form" onSubmit={handleSave} className="space-y-4">
             <fieldset disabled={isSettled} className={`space-y-4 ${isSettled ? 'opacity-65 pointer-events-none select-none' : ''}`}>
 
               {/* Card 1: Day Type Segmented Control */}
@@ -753,67 +789,9 @@ export function EditRecordModal({ log, isOpen, onClose }) {
               </div>
 
             </fieldset>
-
-            {/* Sticky/Fixed Modal Footer Actions */}
-            <div className="pt-2 flex items-center justify-between gap-3">
-              {!isSettled ? (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="px-4 py-2.5 rounded-xl text-xs font-black text-rose-600 dark:text-rose-400 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 transition-colors flex items-center gap-1.5"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>{copy.delete}</span>
-                </button>
-              ) : (
-                <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800">
-                  <Lock className="w-3.5 h-3.5" />
-                  <span>{copy.settledLockedNotice}</span>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-5 py-2.5 bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 transition-colors shadow-xs"
-                >
-                  {copy.cancel} (ESC)
-                </button>
-                {!isSettled ? (
-                  <button
-                    type="submit"
-                    disabled={isSaving || !canModifyDate(log?.date)}
-                    className="px-7 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-md shadow-sky-500/25 flex items-center gap-2 transition-all cursor-pointer"
-                  >
-                    {isSaving ? (
-                      <span>{copy.savingAttendance}</span>
-                    ) : (
-                      <>
-                        <Check className="w-4 h-4" />
-                        <span>{copy.saveChanges}</span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled
-                    className="px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-not-allowed opacity-80"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{copy.unmodifiable}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
           </form>
-
         </div>
-      </div>
-    </div>
+      </LiquidGlassModal>
+    </>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

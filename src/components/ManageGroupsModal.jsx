@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_PROJECT_ID } from '../db/db';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -413,403 +414,111 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
     }
   };
 
-  const modalContent = (
-    <div 
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 md:p-6 bg-slate-900/60 animate-in fade-in duration-200" 
-      dir={direction}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      {/* دیالوگ شیشه‌ای پاپ‌آپ وسط صفحه */}
-      <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl bg-[#f3f6f4]/95 dark:bg-slate-900/95 backdrop-blur-xl border border-white/60 dark:border-slate-800 shadow-[0_20px_50px_rgba(0,0,0,0.25)] overflow-hidden animate-in zoom-in-95 duration-200">
-        
-        {/* ۱. هدر شیشه‌ای مدال */}
-        <div className="px-5 sm:px-6 py-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-sky-500/20">
-              <FolderTree className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-                {c.modalTitle}
-              </h2>
-              <p className="text-xs text-slate-400 truncate mt-0.5">
-                {c.modalSubtitle}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* ۲. نوار ابزار بالا: تب‌های فیلتر و دکمه افزودن */}
-        <div className="px-5 sm:px-6 py-3 bg-white/50 dark:bg-slate-900/50 border-b border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          {/* سگمنت تب‌های فیلتر */}
-          <div className="flex items-center gap-1 p-1 bg-slate-200/60 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('all')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'all'
-                  ? 'bg-white dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <span>{c.tabAll}</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                {allDbGroups.filter((g) => !g.deletedAt && g.status !== 'deleted').length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('active')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'active'
-                  ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <span>{c.tabActive}</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full font-mono bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
-                {allDbGroups.filter((g) => !g.deletedAt && g.status !== 'deleted' && !g.isArchived && g.status !== 'archived').length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('archived')}
-              className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'archived'
-                  ? 'bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              <span>{c.tabArchived}</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full font-mono bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                {allDbGroups.filter((g) => !g.deletedAt && (g.isArchived || g.status === 'archived')).length}
-              </span>
-            </button>
-          </div>
-
-          {/* دکمه ثبت گروه جدید */}
-          <button
-            type="button"
-            onClick={() => setIsAddingNew(!isAddingNew)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-              isAddingNew
-                ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                : 'bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-md shadow-sky-500/20 active:scale-95'
-            }`}
-          >
-            <Plus className={`w-4 h-4 transition-transform duration-200 ${isAddingNew ? 'rotate-45' : ''}`} />
-            <span>
-              {isAddingNew ? c.closeFormBtn : c.openNewGroupBtn}
-            </span>
-          </button>
-        </div>
-
-        {/* ۳. محتوای اسکرول‌پذیر اصلی مدال */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-6 space-y-4">
-          
-          {/* فرم شیشه‌ای بازشونده برای تعریف گروه جدید */}
-          {isAddingNew && (
-            <form 
-              onSubmit={handleCreateGroup}
-              className="p-4 sm:p-5 rounded-3xl bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border border-sky-300 dark:border-sky-800/60 shadow-lg shadow-sky-500/5 space-y-3.5 animate-in slide-in-from-top-2 duration-200"
-            >
-              <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-700/60 text-xs font-black text-sky-600 dark:text-sky-400">
-                <Plus className="w-4 h-4" />
-                <span>{c.newGroupCardTitle}</span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {c.groupNameLabel} <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newGroupName}
-                  onChange={(e) => setNewGroupName(e.target.value)}
-                  placeholder={c.groupNamePlaceholder}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  {c.groupDescLabel}
-                </label>
-                <textarea
-                  rows="2"
-                  value={newGroupDescription}
-                  onChange={(e) => setNewGroupDescription(e.target.value)}
-                  placeholder={c.groupDescPlaceholder}
-                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all resize-none"
-                />
-              </div>
-
-              {/* چک‌باکس کسر خودکار هزینه خوراک */}
-              <div className="pt-1 flex items-center justify-between p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
-                <label 
-                  htmlFor="new-deduct-food" 
-                  className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none"
-                >
-                  <Utensils className="w-4 h-4 text-amber-500" />
-                  <span>{c.autoFoodDeductLabel}</span>
-                </label>
-                <input
-                  id="new-deduct-food"
-                  type="checkbox"
-                  checked={newDeductFood}
-                  onChange={(e) => setNewDeductFood(e.target.checked)}
-                  className="w-4 h-4 text-sky-600 rounded-lg border-slate-300 focus:ring-sky-500 cursor-pointer"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddingNew(false)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                >
-                  {c.cancelBtn}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting || !newGroupName.trim()}
-                  className="px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white rounded-xl text-xs font-black shadow-md shadow-sky-500/20 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
-                >
-                  {isSubmitting ? '...' : c.createGroupBtn}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* فیلد سرچ شیشه‌ای */}
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={c.searchPlaceholder}
-              className="w-full h-10 ps-10 pe-4 bg-white/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-2xs transition-all"
-            />
-          </div>
-
-          {/* لیست کارت‌های گروه‌های کاری */}
-          {filteredGroups.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 dark:text-slate-500 bg-white/60 dark:bg-slate-800/40 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 p-6">
-              <FolderTree className="w-10 h-10 mx-auto mb-2 opacity-50 stroke-[1.5]" />
-              <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                {c.emptyStateTitle}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-1">
-                {c.emptyStateDesc}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3">
-              {filteredGroups.map((group) => {
-                const stats = groupStats[group.id] || { memberCount: 0, activeCount: 0, archivedCount: 0, paymentCount: 0, logCount: 0, isProtected: false };
-                const isArchived = group.isArchived || group.status === 'archived';
-
-                return (
-                  <div
-                    key={group.id}
-                    className={`p-4 rounded-3xl border backdrop-blur-md transition-all flex flex-col justify-between gap-3 ${
-                      isArchived
-                        ? 'bg-slate-100/50 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800 opacity-75'
-                        : 'bg-white/80 dark:bg-slate-800/70 border-white/80 dark:border-slate-700/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)] hover:border-sky-300 dark:hover:border-sky-700'
-                    }`}
-                  >
-                    {/* اطلاعات گروه */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 text-sm font-black shadow-xs ${
-                          isArchived
-                            ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
-                            : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20'
-                        }`}>
-                          {group.name ? group.name.charAt(0) : '#'}
-                        </div>
-                        
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
-                              {group.name}
-                            </h3>
-
-                            {/* برچسب وضعیت */}
-                            {isArchived ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                                <Archive className="w-3 h-3" />
-                                <span>{c.badgeArchived}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                <span>{c.badgeActive}</span>
-                              </span>
-                            )}
-
-                            {/* برچسب کسر خوراک */}
-                            {group.deductFoodExpense && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                                <Utensils className="w-3 h-3" />
-                                <span>{c.badgeFoodDeduct}</span>
-                              </span>
-                            )}
-
-                            {/* برچسب قفل حفاظت داده */}
-                            {stats.isProtected && (
-                              <span 
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800"
-                                title={c.badgeProtectedTooltip}
-                              >
-                                <Lock className="w-3 h-3" />
-                                <span>{c.badgeProtected}</span>
-                              </span>
-                            )}
-                          </div>
-
-                          {/* اطلاعات اعضا، استادکار و تراکنش‌ها */}
-                          <div className="flex items-center gap-3 mt-1.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap font-medium">
-                            <span className="flex items-center gap-1">
-                              <Users className="w-3.5 h-3.5 text-slate-400" />
-                              <span>
-                                {c.membersCount(stats.memberCount)}
-                                {stats.archivedCount > 0 ? c.archivedMembersBreakdown(stats.activeCount, stats.archivedCount) : ''}
-                              </span>
-                            </span>
-
-                            {stats.paymentCount > 0 && (
-                              <span className="flex items-center gap-1">
-                                <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                                <span>{c.financialTransactions(stats.paymentCount)}</span>
-                              </span>
-                            )}
-
-                            {stats.logCount > 0 && (
-                              <span className="flex items-center gap-1">
-                                <CalendarCheck className="w-3.5 h-3.5 text-slate-400" />
-                                <span>{c.worklogsRecorded(stats.logCount)}</span>
-                              </span>
-                            )}
-
-                            {stats.masterName && (
-                              <span className="flex items-center gap-1 text-sky-600 dark:text-sky-400 font-bold">
-                                <span>{c.masterLabel} {stats.masterName}</span>
-                              </span>
-                            )}
-                          </div>
-
-                          {/* توضیحات گروه */}
-                          {group.description && (
-                            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 line-clamp-1">
-                              {group.description}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* دکمه‌های عملیات */}
-                      <div className="flex items-center gap-1 shrink-0">
-                        {/* ویرایش */}
-                        <button
-                          type="button"
-                          onClick={() => handleStartEdit(group)}
-                          className="p-1.5 text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-50 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
-                          title={c.editGroupTooltip}
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-
-                        {/* آرشیو / خروج از آرشیو */}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleArchive(group)}
-                          className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
-                            isArchived
-                              ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                              : 'text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-700'
-                          }`}
-                          title={isArchived ? c.unarchiveTooltip : c.archiveTooltip}
-                        >
-                          <Archive className="w-4 h-4" />
-                          <span className="sr-only">
-                            {isArchived ? c.activateAction : c.archiveAction}
-                          </span>
-                        </button>
-
-                        {/* حذف یا قفل حفاظت داده */}
-                        <button
-                          type="button"
-                          onClick={() => handleAttemptDelete(group)}
-                          className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
-                            stats.isProtected
-                              ? 'text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
-                              : 'text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-700'
-                          }`}
-                          title={stats?.isProtected ? c.deleteProtectedTooltip : c.deleteGroupTooltip}
-                        >
-                          {stats.isProtected ? (
-                            <Lock className="w-4 h-4 text-indigo-400" />
-                          ) : (
-                            <Trash2 className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* ۴. فوتر شیشه‌ای مدال */}
-        <div className="px-5 sm:px-6 py-3.5 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
-          <span className="text-xs text-slate-400">
-            {c.escToClose}
+  const modalToolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {/* سگمنت تب‌های فیلتر */}
+      <div className="flex items-center gap-1 p-1 ks-glass-subpanel text-xs">
+        <button
+          type="button"
+          onClick={() => setActiveTab('all')}
+          className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'all'
+              ? 'bg-white/90 dark:bg-slate-700 text-sky-600 dark:text-sky-400 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          <span>{c.tabAll}</span>
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full font-mono bg-slate-500/10 text-slate-700 dark:text-slate-300">
+            {allDbGroups.filter((g) => !g.deletedAt && g.status !== 'deleted').length}
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold text-xs transition-colors cursor-pointer"
-          >
-            {c.closeWindowBtn}
-          </button>
-        </div>
+        </button>
 
+        <button
+          type="button"
+          onClick={() => setActiveTab('active')}
+          className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'active'
+              ? 'bg-white/90 dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          <span>{c.tabActive}</span>
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+            {allDbGroups.filter((g) => !g.deletedAt && g.status !== 'deleted' && !g.isArchived && g.status !== 'archived').length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('archived')}
+          className={`px-3 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            activeTab === 'archived'
+              ? 'bg-white/90 dark:bg-slate-700 text-slate-800 dark:text-slate-200 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          <span>{c.tabArchived}</span>
+          <span className="text-[10px] px-1.5 py-0.2 rounded-full font-mono bg-slate-500/10 text-slate-600 dark:text-slate-400">
+            {allDbGroups.filter((g) => !g.deletedAt && (g.isArchived || g.status === 'archived')).length}
+          </span>
+        </button>
       </div>
 
+      {/* دکمه ثبت گروه جدید */}
+      <button
+        type="button"
+        onClick={() => setIsAddingNew(!isAddingNew)}
+        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+          isAddingNew
+            ? 'bg-white/60 dark:bg-white/10 text-slate-700 dark:text-slate-200 border border-white/60 dark:border-white/15'
+            : 'bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white shadow-md shadow-indigo-500/25 active:scale-95'
+        }`}
+      >
+        <Plus className={`w-4 h-4 transition-transform duration-200 ${isAddingNew ? 'rotate-45' : ''}`} />
+        <span>
+          {isAddingNew ? c.closeFormBtn : c.openNewGroupBtn}
+        </span>
+      </button>
+    </div>
+  );
+
+  const modalFooter = (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-xs text-slate-600 dark:text-slate-400 font-medium">
+        {c.escToClose}
+      </span>
+      <button
+        type="button"
+        onClick={onClose}
+        className="px-4 py-2 rounded-2xl text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 font-bold text-xs transition-colors cursor-pointer"
+      >
+        {c.closeWindowBtn}
+      </button>
+    </div>
+  );
+
+  const hasSubModal = Boolean(groupToDelete || accessDeniedGroup || editingGroup);
+
+  const subModals = (
+    <>
       {/* مودال فرعی تایید حذف */}
       {groupToDelete && (
-        <div 
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 animate-in fade-in duration-150"
+        <div
+          dir={direction}
+          className="fixed inset-0 z-[120] ks-glass-backdrop flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setGroupToDelete(null);
           }}
         >
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 p-5 border border-slate-200 dark:border-slate-800 shadow-2xl text-center space-y-4 animate-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto">
+          <div className="w-full max-w-sm rounded-[28px] ks-glass-shell p-5 text-center space-y-4 animate-in zoom-in-95 fade-in duration-150">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
               <Trash2 className="w-6 h-6" />
             </div>
             <div>
               <h4 className="text-sm font-black text-slate-900 dark:text-white">
                 {c.deleteConfirmTitle}
               </h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                 {c.deleteConfirmDesc(groupToDelete.name)}
               </p>
             </div>
@@ -817,14 +526,14 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
               <button
                 type="button"
                 onClick={confirmDeleteGroup}
-                className="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black shadow-md shadow-rose-500/20 active:scale-95 transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-black shadow-md shadow-rose-500/25 active:scale-95 transition-all cursor-pointer"
               >
                 {c.confirmDeleteBtn}
               </button>
               <button
                 type="button"
                 onClick={() => setGroupToDelete(null)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-2xl ks-glass-subpanel hover:bg-white/80 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
               >
                 {c.cancelBtn}
               </button>
@@ -835,19 +544,20 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
 
       {/* مودال فرعی خطای عدم دسترسی و حفاظت از داده */}
       {accessDeniedGroup && (
-        <div 
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 animate-in fade-in duration-150"
+        <div
+          dir={direction}
+          className="fixed inset-0 z-[120] ks-glass-backdrop flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setAccessDeniedGroup(null);
           }}
         >
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150 text-start">
+          <div className="w-full max-w-md rounded-[28px] ks-glass-shell p-5 sm:p-6 space-y-4 animate-in zoom-in-95 fade-in duration-150 text-start">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-6 h-6" />
               </div>
               <div>
-                <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-wider block">
+                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider block">
                   {c.dataIntegrityTitle}
                 </span>
                 <h4 className="text-sm font-black text-slate-900 dark:text-white">
@@ -856,39 +566,39 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               {c.nonDeletableDesc(accessDeniedGroup.name)}
             </p>
 
             {/* کارت تفکیک سوابق */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-2">
-              <span className="text-[11px] font-bold text-slate-500 block">
+            <div className="p-3 ks-glass-card space-y-2">
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
                 {c.associatedRecordsHeader}
               </span>
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 font-bold">
+                <div className="p-2 ks-glass-subpanel font-bold">
                   <span className="block text-indigo-600 dark:text-indigo-400 font-black text-sm font-mono">
                     {groupStats[accessDeniedGroup.id]?.memberCount || 0}
                   </span>
-                  <span className="text-[10px] text-slate-400">{c.membersUnit}</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">{c.membersUnit}</span>
                 </div>
-                <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 font-bold">
+                <div className="p-2 ks-glass-subpanel font-bold">
                   <span className="block text-emerald-600 dark:text-emerald-400 font-black text-sm font-mono">
                     {groupStats[accessDeniedGroup.id]?.paymentCount || 0}
                   </span>
-                  <span className="text-[10px] text-slate-400">{c.transactionsUnit}</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">{c.transactionsUnit}</span>
                 </div>
-                <div className="p-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700 font-bold">
+                <div className="p-2 ks-glass-subpanel font-bold">
                   <span className="block text-sky-600 dark:text-sky-400 font-black text-sm font-mono">
                     {groupStats[accessDeniedGroup.id]?.logCount || 0}
                   </span>
-                  <span className="text-[10px] text-slate-400">{c.logsUnit}</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">{c.logsUnit}</span>
                 </div>
               </div>
             </div>
 
             {/* باکس راهنمای بایگانی */}
-            <div className="p-3 bg-amber-500/10 rounded-2xl border border-amber-500/20 text-xs text-amber-800 dark:text-amber-300 leading-relaxed flex items-start gap-2.5">
+            <div className="p-3 bg-amber-500/15 rounded-2xl border border-amber-400/30 text-xs text-amber-800 dark:text-amber-300 leading-relaxed flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
               <span>
                 {c.archiveAlternativeGuide}
@@ -903,7 +613,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
                   setAccessDeniedGroup(null);
                   await handleToggleArchive(g);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-md shadow-amber-500/20 active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black shadow-md shadow-amber-500/25 active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Archive className="w-4 h-4" />
                 <span>{c.archiveThisGroupBtn}</span>
@@ -911,7 +621,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
               <button
                 type="button"
                 onClick={() => setAccessDeniedGroup(null)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-2xl ks-glass-subpanel hover:bg-white/80 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
               >
                 {c.understoodBtn}
               </button>
@@ -922,26 +632,27 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
 
       {/* مودال فرعی ویرایش گروه */}
       {editingGroup && (
-        <div 
-          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/70 animate-in fade-in duration-150"
+        <div
+          dir={direction}
+          className="fixed inset-0 z-[120] ks-glass-backdrop flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditingGroup(null);
           }}
         >
-          <form 
+          <form
             onSubmit={handleSaveEditGroup}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150 text-start"
+            className="w-full max-w-md rounded-[28px] ks-glass-shell p-5 sm:p-6 space-y-4 animate-in zoom-in-95 fade-in duration-150 text-start"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200/60 dark:border-white/10">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
                   <Edit2 className="w-4 h-4" />
                 </div>
                 <div>
                   <h4 className="text-sm font-black text-slate-900 dark:text-white">
                     {c.editModalTitle}
                   </h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     {c.editModalSubtitle}
                   </p>
                 </div>
@@ -949,7 +660,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
               <button
                 type="button"
                 onClick={() => setEditingGroup(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                className="ks-glass-close-btn w-8 h-8"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -964,7 +675,7 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
                 required
                 value={editGroupName}
                 onChange={(e) => setEditGroupName(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all"
+                className="w-full px-3.5 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all"
               />
             </div>
 
@@ -977,14 +688,14 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
                 value={editGroupDescription}
                 onChange={(e) => setEditGroupDescription(e.target.value)}
                 placeholder={c.groupDescPlaceholder}
-                className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all resize-none"
+                className="w-full px-3.5 py-2 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all resize-none"
               />
             </div>
 
             {/* چک‌باکس کسر خودکار هزینه خوراک */}
-            <div className="pt-1 flex items-center justify-between p-2.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-              <label 
-                htmlFor="edit-deduct-food" 
+            <div className="pt-1 flex items-center justify-between p-2.5 ks-glass-subpanel">
+              <label
+                htmlFor="edit-deduct-food"
                 className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none"
               >
                 <Utensils className="w-4 h-4 text-amber-500" />
@@ -1003,14 +714,14 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
               <button
                 type="submit"
                 disabled={isSubmitting || !editGroupName.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-black shadow-md shadow-sky-500/20 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-black shadow-md shadow-sky-500/25 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
               >
                 {isSubmitting ? '...' : c.saveChangesBtn}
               </button>
               <button
                 type="button"
                 onClick={() => setEditingGroup(null)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer"
+                className="flex-1 py-2.5 rounded-2xl ks-glass-subpanel hover:bg-white/80 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all cursor-pointer"
               >
                 {c.cancelBtn}
               </button>
@@ -1018,8 +729,279 @@ export function ManageGroupsModal({ onClose, targetProjectId }) {
           </form>
         </div>
       )}
-    </div>
+    </>
   );
 
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+  return (
+    <>
+      <LiquidGlassModal
+        isOpen={true}
+        onClose={onClose}
+        dir={direction}
+        size="md"
+        accent="indigo"
+        zIndexClass="z-[105]"
+        icon={FolderTree}
+        title={c.modalTitle}
+        subtitle={c.modalSubtitle}
+        headerBelow={modalToolbar}
+        footer={modalFooter}
+        closeOnEscape={!hasSubModal}
+        closeOnBackdrop={!hasSubModal}
+        closeLabel={c.closeWindowBtn}
+        bodyClassName="custom-scrollbar p-4 sm:p-6 space-y-4"
+      >
+        {/* فرم شیشه‌ای بازشونده برای تعریف گروه جدید */}
+        {isAddingNew && (
+          <form
+            onSubmit={handleCreateGroup}
+            className="p-4 sm:p-5 ks-glass-card border-sky-400/50 dark:border-sky-700/60 space-y-3.5 animate-in slide-in-from-top-2 duration-200"
+          >
+            <div className="flex items-center gap-2 pb-2 border-b border-slate-200/60 dark:border-white/10 text-xs font-black text-sky-600 dark:text-sky-400">
+              <Plus className="w-4 h-4" />
+              <span>{c.newGroupCardTitle}</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {c.groupNameLabel} <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder={c.groupNamePlaceholder}
+                className="w-full px-3.5 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {c.groupDescLabel}
+              </label>
+              <textarea
+                rows="2"
+                value={newGroupDescription}
+                onChange={(e) => setNewGroupDescription(e.target.value)}
+                placeholder={c.groupDescPlaceholder}
+                className="w-full px-3.5 py-2 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all resize-none"
+              />
+            </div>
+
+            {/* چک‌باکس کسر خودکار هزینه خوراک */}
+            <div className="pt-1 flex items-center justify-between p-2.5 ks-glass-subpanel">
+              <label
+                htmlFor="new-deduct-food"
+                className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer select-none"
+              >
+                <Utensils className="w-4 h-4 text-amber-500" />
+                <span>{c.autoFoodDeductLabel}</span>
+              </label>
+              <input
+                id="new-deduct-food"
+                type="checkbox"
+                checked={newDeductFood}
+                onChange={(e) => setNewDeductFood(e.target.checked)}
+                className="w-4 h-4 text-sky-600 rounded-lg border-slate-300 focus:ring-sky-500 cursor-pointer"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsAddingNew(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                {c.cancelBtn}
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting || !newGroupName.trim()}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md shadow-indigo-500/25 active:scale-95 disabled:opacity-50 transition-all cursor-pointer"
+              >
+                {isSubmitting ? '...' : c.createGroupBtn}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* فیلد سرچ شیشه‌ای */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={c.searchPlaceholder}
+            className="w-full h-10 ps-10 pe-4 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+          />
+        </div>
+
+        {/* لیست کارت‌های گروه‌های کاری */}
+        {filteredGroups.length === 0 ? (
+          <div className="py-12 text-center text-slate-400 dark:text-slate-500 ks-glass-card border-dashed p-6">
+            <FolderTree className="w-10 h-10 mx-auto mb-2 opacity-50 stroke-[1.5]" />
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
+              {c.emptyStateTitle}
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              {c.emptyStateDesc}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3">
+            {filteredGroups.map((group) => {
+              const stats = groupStats[group.id] || { memberCount: 0, activeCount: 0, archivedCount: 0, paymentCount: 0, logCount: 0, isProtected: false };
+              const isArchived = group.isArchived || group.status === 'archived';
+
+              return (
+                <div
+                  key={group.id}
+                  className={`p-4 ks-glass-card transition-all flex flex-col justify-between gap-3 ${
+                    isArchived
+                      ? 'opacity-70'
+                      : 'hover:border-indigo-400/60 dark:hover:border-indigo-600/60'
+                  }`}
+                >
+                  {/* اطلاعات گروه */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 text-sm font-black shadow-xs ${
+                        isArchived
+                          ? 'bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
+                          : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'
+                      }`}>
+                        {group.name ? group.name.charAt(0) : '#'}
+                      </div>
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                            {group.name}
+                          </h3>
+
+                          {isArchived ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                              <Archive className="w-3 h-3" />
+                              <span>{c.badgeArchived}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              <span>{c.badgeActive}</span>
+                            </span>
+                          )}
+
+                          {group.deductFoodExpense && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/25">
+                              <Utensils className="w-3 h-3" />
+                              <span>{c.badgeFoodDeduct}</span>
+                            </span>
+                          )}
+
+                          {stats.isProtected && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/30"
+                              title={c.badgeProtectedTooltip}
+                            >
+                              <Lock className="w-3 h-3" />
+                              <span>{c.badgeProtected}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3 mt-1.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap font-medium">
+                          <span className="flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5 text-slate-400" />
+                            <span>
+                              {c.membersCount(stats.memberCount)}
+                              {stats.archivedCount > 0 ? c.archivedMembersBreakdown(stats.activeCount, stats.archivedCount) : ''}
+                            </span>
+                          </span>
+
+                          {stats.paymentCount > 0 && (
+                            <span className="flex items-center gap-1">
+                              <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{c.financialTransactions(stats.paymentCount)}</span>
+                            </span>
+                          )}
+
+                          {stats.logCount > 0 && (
+                            <span className="flex items-center gap-1">
+                              <CalendarCheck className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{c.worklogsRecorded(stats.logCount)}</span>
+                            </span>
+                          )}
+
+                          {stats.masterName && (
+                            <span className="flex items-center gap-1 text-sky-600 dark:text-sky-400 font-bold">
+                              <span>{c.masterLabel} {stats.masterName}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {group.description && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">
+                            {group.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* دکمه‌های عملیات */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(group)}
+                        className="p-1.5 text-slate-500 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/10 rounded-xl transition-colors cursor-pointer"
+                        title={c.editGroupTooltip}
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleArchive(group)}
+                        className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                          isArchived
+                            ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                            : 'text-slate-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/10'
+                        }`}
+                        title={isArchived ? c.unarchiveTooltip : c.archiveTooltip}
+                      >
+                        <Archive className="w-4 h-4" />
+                        <span className="sr-only">
+                          {isArchived ? c.activateAction : c.archiveAction}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleAttemptDelete(group)}
+                        className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                          stats.isProtected
+                            ? 'text-indigo-500 hover:bg-indigo-500/10'
+                            : 'text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10'
+                        }`}
+                        title={stats?.isProtected ? c.deleteProtectedTooltip : c.deleteGroupTooltip}
+                      >
+                        {stats.isProtected ? (
+                          <Lock className="w-4 h-4 text-indigo-500" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </LiquidGlassModal>
+
+      {hasSubModal && (typeof document !== 'undefined' ? createPortal(subModals, document.body) : subModals)}
+    </>
+  );
 }

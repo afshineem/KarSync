@@ -20,6 +20,7 @@ import {
 } from '../../utils/formatters';
 import { useAccounting } from '../../hooks/useAccounting';
 import { useAuth } from '../../context/AuthContext';
+import { LiquidGlassModal } from '../ui/LiquidGlassModal';
 import { 
   CreditCard, 
   Coins, 
@@ -1240,101 +1241,149 @@ export function AccountSubsidiaryLedgerModal({
     );
   };
 
-  const modalContent = (
-    <div
-      dir={isRtl ? 'rtl' : 'ltr'}
-      className="subsidiary-ledger-modal-root fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !p-0 z-[100] w-screen h-[100dvh] max-h-[100dvh] bg-[#f3f6f4] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden animate-in fade-in duration-150 select-none"
-      role="dialog"
-      aria-modal="true"
-    >
-      {/* کانتینر اسکرول اصلی کل صفحه */}
-      <div 
-        ref={scrollContainerRef}
-        onScroll={handleScroll}
-        className="subsidiary-ledger-scroll-container flex-1 overflow-y-auto overflow-x-hidden custom-scrollbar overscroll-contain relative touch-auto"
-      >
-        {/* هدر ناوبار شیشه‌ای شناور اپل */}
-        <header className="no-print sticky top-0 z-30 px-3.5 py-2.5 sm:px-6 bg-white/75 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-180 border-b border-white/60 dark:border-white/10 shadow-[0_4px_24px_rgb(0,0,0,0.04)] flex items-center justify-between gap-2.5 shrink-0 transition-all">
-          {/* سمت راست: هویت مودال و نام حساب/طرف‌حساب */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500/15 to-indigo-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/20 shadow-2xs">
-              <FileSpreadsheet className="w-4 h-4 stroke-[2.2]" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate tracking-tight">
-                {txt.title}
-              </h2>
-              <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate font-medium">
-                <span>{isWorker ? txt.partyWorker : (isBank ? txt.partyBank : txt.partyCash)}:</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{entityData?.name}</span>
-                {entityType === 'account' && entityData?.isGlobal && (
-                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30">
-                    <Globe className="w-2.5 h-2.5" />
-                    <span>{txt.corporateSharedBadge}</span>
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+  const headerSwitchers = (
+    <>
+      {entityType === 'account' && effectiveAccounts.length > 1 && (
+        <select
+          value={entityData?.id || ''}
+          onChange={(e) => {
+            const target = effectiveAccounts.find((a) => a.id === e.target.value);
+            if (target && onSelectEntity) onSelectEntity({ type: 'account', data: target });
+          }}
+          className="h-9 max-w-[130px] sm:max-w-[210px] px-2.5 bg-white/65 dark:bg-slate-950/55 hover:bg-white/90 dark:hover:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-xl text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 truncate cursor-pointer transition-colors"
+        >
+          {effectiveAccounts.map((acc) => (
+            <option key={acc.id} value={acc.id}>
+              {acc.type === 'bank' ? '💳 ' : '🪙 '}
+              {acc.name}
+              {acc.isDefault ? txt.defaultBadge : ''}
+            </option>
+          ))}
+        </select>
+      )}
 
-          {/* سمت چپ: ابزارها، سوییچر سریع و دکمه خروج */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* سوییچ سریع حساب */}
-            {entityType === 'account' && effectiveAccounts.length > 1 && (
-              <select
-                value={entityData?.id || ''}
-                onChange={(e) => {
-                  const target = effectiveAccounts.find((a) => a.id === e.target.value);
-                  if (target && onSelectEntity) onSelectEntity({ type: 'account', data: target });
-                }}
-                className="h-8 max-w-[125px] sm:max-w-[210px] px-2.5 bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/90 dark:hover:bg-slate-700/90 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-200 truncate cursor-pointer transition-colors shadow-2xs"
-              >
-                {effectiveAccounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.type === 'bank' ? '💳 ' : '🪙 '}
-                    {acc.name}
-                    {acc.isDefault ? txt.defaultBadge : ''}
-                  </option>
-                ))}
-              </select>
-            )}
+      {entityType === 'worker' && effectiveWorkers.length > 1 && (
+        <select
+          value={entityData?.id || ''}
+          onChange={(e) => {
+            const target = effectiveWorkers.find((w) => String(w.id) === e.target.value);
+            if (target && onSelectEntity) onSelectEntity({ type: 'worker', data: target });
+          }}
+          className="h-9 max-w-[130px] sm:max-w-[210px] px-2.5 bg-white/65 dark:bg-slate-950/55 hover:bg-white/90 dark:hover:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-xl text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-100 truncate cursor-pointer transition-colors"
+        >
+          {effectiveWorkers.map((w) => (
+            <option key={w.id} value={w.id}>
+              👤 {w.name}{w.isActive === 0 ? txt.inactiveBadge : ''}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
 
-            {/* سوییچ سریع پرسنل */}
-            {entityType === 'worker' && effectiveWorkers.length > 1 && (
-              <select
-                value={entityData?.id || ''}
-                onChange={(e) => {
-                  const target = effectiveWorkers.find((w) => String(w.id) === e.target.value);
-                  if (target && onSelectEntity) onSelectEntity({ type: 'worker', data: target });
-                }}
-                className="h-8 max-w-[125px] sm:max-w-[210px] px-2.5 bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200/90 dark:hover:bg-slate-700/90 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-[11px] sm:text-xs font-bold text-slate-800 dark:text-slate-200 truncate cursor-pointer transition-colors shadow-2xs"
-              >
-                {effectiveWorkers.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    👤 {w.name}{w.isActive === 0 ? txt.inactiveBadge : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* دکمه خروج */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 text-slate-500 dark:text-slate-300 border border-slate-200/60 dark:border-slate-700/60 transition-all shrink-0 cursor-pointer shadow-2xs active:scale-95"
-              aria-label={txt.close}
-              title={txt.close}
+  const ledgerFooter = (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="text-[11px] text-slate-600 dark:text-slate-300 font-medium hidden sm:inline">
+            {txt.finalBalanceLabel}
+          </span>
+          <div className="flex items-baseline gap-1.5" dir="ltr">
+            <span
+              className={`text-sm sm:text-base md:text-lg font-black font-mono tracking-tight truncate ${
+                isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+              }`}
             >
-              <X className="w-4 h-4 stroke-[2.2]" />
-            </button>
+              {formatAmount(currentBalance, effectiveCurrency)}
+            </span>
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 font-sans">
+              {getCurrencySymbol(effectiveCurrency, language)}
+            </span>
           </div>
-        </header>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+            isPositive
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/30'
+              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/30'
+          }`}>
+            {statusBadgeText}
+          </span>
+        </div>
 
-        {/* محتوای درونی اسکرول: بنر هیرو، نوار فیلتر و جدول */}
-        <div className="pb-36 sm:pb-28">
+        <div className="h-4 w-px bg-slate-300/60 dark:bg-white/10 hidden md:block" />
+
+        <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <span>{txt.totalDocsLabel}</span>
+          <span className="font-bold font-mono text-slate-900 dark:text-white">
+            {filteredTransactions.length} {txt.rowsUnit}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={handleExportExcel}
+          className="flex items-center justify-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-2xl ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all active:scale-95 cursor-pointer"
+          title={txt.excelTitle}
+        >
+          <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span className="hidden sm:inline">{txt.excelBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handlePrint}
+          className="flex items-center justify-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-2xl ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all active:scale-95 cursor-pointer"
+          title={txt.printTitle}
+        >
+          <Printer className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          <span className="hidden sm:inline">{txt.printBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex items-center justify-center gap-1.5 h-9 px-3.5 sm:px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs shadow-md shadow-emerald-500/25 transition-all active:scale-95 cursor-pointer"
+        >
+          <span>{txt.close}</span>
+          <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[10px] bg-white/20 text-white rounded font-mono">
+            ESC
+          </kbd>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <LiquidGlassModal
+      isOpen={isOpen}
+      onClose={onClose}
+      dir={isRtl ? 'rtl' : 'ltr'}
+      size="2xl"
+      accent="emerald"
+      zIndexClass="z-[100]"
+      icon={FileSpreadsheet}
+      title={txt.title}
+      badge={entityType === 'account' && entityData?.isGlobal ? (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/30">
+          <Globe className="w-3 h-3" />
+          <span>{txt.corporateSharedBadge}</span>
+        </span>
+      ) : null}
+      subtitle={`${isWorker ? txt.partyWorker : (isBank ? txt.partyBank : txt.partyCash)}: ${entityData?.name || ''}`}
+      headerExtra={headerSwitchers}
+      footer={ledgerFooter}
+      closeLabel={txt.close}
+      rootClassName="subsidiary-ledger-modal-root"
+      shellClassName="h-[92dvh] sm:h-[90dvh]"
+      bodyClassName="subsidiary-ledger-scroll-container custom-scrollbar select-none"
+      bodyRef={scrollContainerRef}
+    >
+      {/* محتوای درونی اسکرول: بنر هیرو، نوار فیلتر و جدول */}
+      <div className="pb-6">
           {/* ۱. بنر هیروی اجرایی لوکس معین */}
           <div className="no-print px-3.5 py-3 sm:px-6 pt-3.5 sm:pt-4 max-w-7xl mx-auto w-full">
-            <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 backdrop-blur-2xl bg-gradient-to-br from-slate-900/95 via-slate-900 to-slate-950 text-white border border-white/10 shadow-2xl">
+            <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 bg-gradient-to-br from-slate-900/95 via-slate-900 to-slate-950 text-white border border-white/10 shadow-2xl">
               <div className="absolute top-0 right-1/4 w-80 h-80 bg-sky-500/15 rounded-full blur-3xl pointer-events-none" />
               <div className="absolute -bottom-10 right-0 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -1420,7 +1469,7 @@ export function AccountSubsidiaryLedgerModal({
                 </div>
 
                 {/* سمت چپ: شاخص‌های سه‌گانه */}
-                <div className="lg:col-span-5 grid grid-cols-3 gap-2.5 bg-white/5 p-3.5 rounded-2xl border border-white/10 backdrop-blur-md">
+                <div className="lg:col-span-5 grid grid-cols-3 gap-2.5 bg-white/5 p-3.5 rounded-2xl border border-white/10 ">
                   <div className="p-2.5 rounded-xl bg-white/5 border border-white/5 flex flex-col justify-between">
                     <span className="text-[10px] text-slate-400 block truncate">
                       {isWorker ? (entityData?.wageType === 'monthly' ? txt.card1Monthly : txt.card1Worker) : txt.card1Account}
@@ -1458,7 +1507,7 @@ export function AccountSubsidiaryLedgerModal({
 
           {/* ۲. نوار فیلتر و سورت */}
           <div className="no-print px-3.5 py-1.5 sm:px-6 max-w-7xl mx-auto w-full">
-            <div className="p-2.5 sm:p-3 sm:px-4 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-wrap items-center justify-between gap-3">
+            <div className="p-2.5 sm:p-3 sm:px-4 ks-glass-card flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -1621,7 +1670,7 @@ export function AccountSubsidiaryLedgerModal({
 
           {/* فیلتر تاریخ سفارشی */}
           {dateFilter === 'custom' && (
-            <div className="no-print mx-3.5 sm:mx-6 mb-2 p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-xs flex flex-wrap items-center gap-3 text-xs shrink-0 text-slate-700 dark:text-slate-300 max-w-7xl">
+            <div className="no-print mx-3.5 sm:mx-6 mb-2 p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-white/60 dark:border-slate-800/80 shadow-xs flex flex-wrap items-center gap-3 text-xs shrink-0 text-slate-700 dark:text-slate-300 max-w-7xl">
               <span className="font-bold text-slate-700 dark:text-slate-300">{txt.customRangeLabel}</span>
               <div className="flex items-center gap-2">
                 <span className="text-slate-500 text-[11px]">{txt.fromLabel}</span>
@@ -1709,7 +1758,7 @@ export function AccountSubsidiaryLedgerModal({
                     return (
                       <div
                         key={tx.id + '_mcard_' + idx}
-                        className={`p-3.5 rounded-2xl backdrop-blur-md border shadow-xs space-y-2.5 ${
+                        className={`p-3.5 rounded-2xl border shadow-xs space-y-2.5 ${
                           isSummary
                             ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/60'
                             : 'bg-white/90 dark:bg-slate-900/90 border-slate-200/80 dark:border-slate-800'
@@ -1869,7 +1918,7 @@ export function AccountSubsidiaryLedgerModal({
 
             {/* حالت ب: جدول اصلی و استاندارد معین */}
             <div className={`${mobileViewMode === 'table' ? 'block' : 'hidden md:block'}`}>
-              <div className="md:hidden mb-2 px-3.5 py-1.5 rounded-2xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-2xs flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="md:hidden mb-2 px-3.5 py-1.5 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-white/60 dark:border-slate-800/80 shadow-2xs flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1.5 font-medium">
                   <span>👉</span>
                   <span>{txt.swipeHint}</span>
@@ -1881,11 +1930,11 @@ export function AccountSubsidiaryLedgerModal({
               </div>
 
               {/* کادر گلس جدول معین با چیدمان ستونی دقیق */}
-              <div className="rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] overflow-hidden">
+              <div className="ks-glass-card overflow-hidden">
                 <div className="overflow-x-auto custom-scrollbar touch-auto">
                   <table className="w-full text-right text-xs min-w-[780px] border-collapse">
                     {/* هدر جدول: ردیف / تاریخ و ساعت / سند / بابت / طرف حساب / شرح سند / + / - / مانده */}
-                    <thead className="sticky top-0 z-10 bg-slate-100/85 dark:bg-slate-800/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-700/80">
+                    <thead className="sticky top-0 z-10 bg-slate-100/85 dark:bg-slate-800/85 border-b border-slate-200/80 dark:border-slate-700/80">
                       <tr className="text-slate-700 dark:text-slate-300 font-bold text-xs">
                         {/* ۱. ردیف */}
                         <th className="py-3.5 px-3 text-center w-12">{txt.thIndex}</th>
@@ -2068,7 +2117,7 @@ export function AccountSubsidiaryLedgerModal({
                     </tbody>
 
                     {/* سطر جمع ستونی تراز شده انتهای جدول */}
-                    <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 backdrop-blur-md border-t-2 border-slate-300 dark:border-slate-700 font-bold text-xs">
+                    <tfoot className="bg-slate-100/90 dark:bg-slate-800/90 border-t-2 border-slate-300 dark:border-slate-700 font-bold text-xs">
                       <tr>
                         <td colSpan={6} className="py-3.5 px-3.5 text-slate-700 dark:text-slate-300">
                           <div className="flex items-center gap-2">
@@ -2101,94 +2150,8 @@ export function AccountSubsidiaryLedgerModal({
             </div>
           </div>
         </div>
-      </div>
-
-      {/* فوتر شناور شیشه‌ای اپل با ترانزیشن هوشمند اسکرول */}
-      <footer 
-        className={`no-print fixed bottom-3 start-3 end-3 sm:start-6 sm:end-6 z-40 p-2.5 sm:px-5 rounded-3xl bg-white/75 dark:bg-slate-900/80 backdrop-blur-2xl backdrop-saturate-180 border border-white/60 dark:border-white/10 shadow-[0_12px_40px_rgb(0,0,0,0.12)] dark:shadow-[0_12px_40px_rgb(0,0,0,0.4)] flex items-center justify-between gap-3 transform transition-all duration-300 ease-out ${
-          isFooterVisible 
-            ? 'translate-y-0 opacity-100 pointer-events-auto' 
-            : 'translate-y-28 opacity-0 pointer-events-none'
-        }`}
-      >
-        {/* خلاصه زنده مانده و وضعیت با خط فارسی متصل */}
-        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">
-              {txt.finalBalanceLabel}
-            </span>
-            <div className="flex items-baseline gap-1.5" dir="ltr">
-              <span 
-                className={`text-sm sm:text-base md:text-lg font-black font-mono tracking-tight truncate ${
-                  isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-                }`}
-              >
-                {formatAmount(currentBalance, effectiveCurrency)}
-              </span>
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 font-sans">
-                {getCurrencySymbol(effectiveCurrency, language)}
-              </span>
-            </div>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-              isPositive
-                ? 'bg-emerald-100/80 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60'
-                : 'bg-rose-100/80 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60'
-            }`}>
-              {statusBadgeText}
-            </span>
-          </div>
-
-          <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden md:block" />
-
-          <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span>{txt.totalDocsLabel}</span>
-            <span className="font-bold font-mono text-slate-800 dark:text-slate-200">
-              {filteredTransactions.length} {txt.rowsUnit}
-            </span>
-          </div>
-        </div>
-
-        {/* دکمه‌های عملیاتی گلس */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* دکمه اکسل */}
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="flex items-center justify-center gap-1.5 w-9 sm:w-auto h-9 sm:px-3.5 rounded-2xl bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs border border-white/60 dark:border-white/10 shadow-2xs hover:shadow-xs transition-all active:scale-95 cursor-pointer"
-            title={txt.excelTitle}
-          >
-            <Download className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden sm:inline">{txt.excelBtn}</span>
-          </button>
-
-          {/* دکمه چاپ */}
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="flex items-center justify-center gap-1.5 w-9 sm:w-auto h-9 sm:px-3.5 rounded-2xl bg-white/70 dark:bg-slate-800/70 hover:bg-white dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs border border-white/60 dark:border-white/10 shadow-2xs hover:shadow-xs transition-all active:scale-95 cursor-pointer"
-            title={txt.printTitle}
-          >
-            <Printer className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-            <span className="hidden sm:inline">{txt.printBtn}</span>
-          </button>
-
-          {/* دکمه بستن */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center justify-center gap-1.5 h-9 px-3.5 sm:px-4 rounded-2xl bg-gradient-to-r from-slate-900 to-slate-800 hover:from-black hover:to-slate-900 dark:from-white dark:to-slate-100 dark:hover:from-white dark:hover:to-slate-200 text-white dark:text-slate-900 font-bold text-xs shadow-md transition-all active:scale-95 cursor-pointer"
-          >
-            <span>{txt.close}</span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[10px] bg-white/20 dark:bg-slate-800 text-white dark:text-slate-200 rounded font-mono">
-              ESC
-            </kbd>
-          </button>
-        </div>
-      </footer>
-    </div>
+    </LiquidGlassModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
 export default AccountSubsidiaryLedgerModal;

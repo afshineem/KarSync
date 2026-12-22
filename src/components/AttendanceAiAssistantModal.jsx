@@ -16,6 +16,7 @@ import { useProject } from '../context/ProjectContext';
 import { useAuth, usePermissions } from '../context/AuthContext';
 import { DEFAULT_PROJECT_ID } from '../db/db';
 import { runKarSyncAiChatTurn } from '../services/geminiService';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 
 const SESSION_CHAT_KEY_PREFIX = 'karsync_ai_chat_session_v1_';
 
@@ -474,199 +475,174 @@ export default function AttendanceAiAssistantModal({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-2.5 sm:p-5 bg-slate-900/60 animate-fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  const headerExtra = messages.length > 0 ? (
+    <button
+      type="button"
+      onClick={handleNewChat}
+      disabled={loading}
+      title={copy.newChat}
+      aria-label={copy.newChat}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 transition-all cursor-pointer active:scale-95 disabled:opacity-40"
     >
-      {/* Apple Liquid Glass Root Container */}
-      <div
-        dir={direction}
-        className="w-full max-w-3xl h-[86vh] sm:h-[82vh] flex flex-col bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.18),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.1)] rounded-3xl overflow-hidden transition-all duration-300"
+      <RotateCcw className="w-3.5 h-3.5" />
+      <span className="hidden sm:inline">{copy.newChat}</span>
+    </button>
+  ) : null;
+
+  const chatFooter = (
+    <div className="flex items-end gap-2 bg-white/75 dark:bg-slate-950/60 border border-slate-200/75 dark:border-white/10 rounded-2xl p-1.5 shadow-sm focus-within:ring-2 focus-within:ring-purple-500/50 focus-within:border-purple-400 transition-all">
+      <textarea
+        ref={textareaRef}
+        rows={1}
+        value={inputValue}
+        onChange={(e) => setInputValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleSend();
+          }
+        }}
+        placeholder={copy.inputPlaceholder}
+        disabled={loading}
+        className="flex-1 resize-none bg-transparent px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-hidden max-h-[120px] leading-relaxed"
+      />
+      <button
+        type="button"
+        onClick={handleSend}
+        disabled={loading || !inputValue.trim()}
+        aria-label={copy.sendLabel}
+        title={copy.sendLabel}
+        className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-sky-500 hover:brightness-110 text-white flex items-center justify-center shadow-md shadow-purple-500/30 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
       >
-        {/* Minimal Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-white/60 dark:border-white/10 bg-white/40 dark:bg-slate-900/40 backdrop-blur-xl flex-shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-sky-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 flex-shrink-0">
-              <Sparkles className="w-4.5 h-4.5" />
-            </div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">
-              {copy.title}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {messages.length > 0 && (
-              <button
-                type="button"
-                onClick={handleNewChat}
-                disabled={loading}
-                title={copy.newChat}
-                aria-label={copy.newChat}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white/60 dark:bg-slate-800/60 hover:bg-white/90 dark:hover:bg-slate-800 border border-white/70 dark:border-white/10 transition-all cursor-pointer active:scale-95 disabled:opacity-40"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{copy.newChat}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={copy.closeLabel}
-              title={copy.closeLabel}
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-slate-800/60 transition-all cursor-pointer active:scale-95"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Chat Stream Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
-          {messages.length === 0 && !loading ? (
-            <div className="h-full flex flex-col items-center justify-center text-center px-4 select-none">
-              <div className="w-16 h-16 rounded-3xl bg-gradient-to-tr from-indigo-600/15 via-purple-500/15 to-sky-500/15 border border-white/80 dark:border-white/10 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shadow-sm mb-4">
-                <Bot className="w-8 h-8" />
-              </div>
-              <h3 className="text-base sm:text-lg font-black text-slate-800 dark:text-slate-100 mb-1.5">
-                {copy.welcomeTitle}
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md leading-relaxed">
-                {copy.welcomeSubtitle}
-              </p>
-            </div>
-          ) : (
-            <>
-              {messages.map((msg) => {
-                const isUser = msg.role === 'user';
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex items-end gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
-                  >
-                    {!isUser && (
-                      <div className="w-8 h-8 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 flex items-center justify-center text-white shadow-sm flex-shrink-0 mb-0.5">
-                        <Bot className="w-4 h-4" />
-                      </div>
-                    )}
-
-                    <div
-                      className={`group relative max-w-[88%] sm:max-w-[80%] rounded-2xl px-4 py-3 transition-all ${
-                        isUser
-                          ? 'bg-gradient-to-r from-indigo-600 to-sky-600 text-white shadow-md shadow-indigo-500/20 rounded-be-sm'
-                          : 'bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm rounded-bs-sm'
-                      }`}
-                    >
-                      {isUser ? (
-                        <p className="text-xs sm:text-[13.5px] leading-relaxed whitespace-pre-wrap break-words">
-                          {msg.text}
-                        </p>
-                      ) : (
-                        <>
-                          <ChatMarkdown content={msg.text} />
-                          <div className="mt-2 pt-1.5 border-t border-slate-200/50 dark:border-slate-800/70 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => handleCopyMessage(msg)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10 transition-all cursor-pointer"
-                              title={copy.copyAnswer}
-                            >
-                              {copiedId === msg.id ? (
-                                <>
-                                  <Check className="w-3 h-3 text-emerald-500" />
-                                  <span className="text-emerald-600 dark:text-emerald-400">{copy.copied}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" />
-                                  <span>{copy.copyAnswer}</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Live Thinking & DB Query Indicator */}
-              {loading && (
-                <div className="flex items-end gap-2.5 justify-start animate-fade-in">
-                  <div className="w-8 h-8 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 flex items-center justify-center text-white shadow-sm flex-shrink-0">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  </div>
-                  <div className="px-4 py-3 rounded-2xl rounded-bs-sm bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                    <Database className="w-3.5 h-3.5 animate-pulse flex-shrink-0" />
-                    <span>{statusText || copy.thinkingDefault}</span>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-
-          {/* Error Banner */}
-          {error && (
-            <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span className="leading-relaxed">{error}</span>
-              </div>
-              {messages.length > 0 && messages[messages.length - 1]?.role === 'user' && !loading && (
-                <button
-                  type="button"
-                  onClick={handleRetryLast}
-                  className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 font-bold text-[11px] flex items-center gap-1 flex-shrink-0 transition-all cursor-pointer active:scale-95"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>{copy.retryLabel}</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Sticky Glass Bottom Input Bar */}
-        <div className="px-3.5 sm:px-5 py-3.5 border-t border-white/60 dark:border-white/10 bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl flex-shrink-0">
-          <div className="flex items-end gap-2 bg-white/85 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-1.5 shadow-sm focus-within:ring-2 focus-within:ring-indigo-500/60 focus-within:border-indigo-400 transition-all">
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
-                }
-              }}
-              placeholder={copy.inputPlaceholder}
-              disabled={loading}
-              className="flex-1 resize-none bg-transparent px-3 py-2 text-xs sm:text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-hidden max-h-[120px] leading-relaxed"
-            />
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={loading || !inputValue.trim()}
-              aria-label={copy.sendLabel}
-              title={copy.sendLabel}
-              className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-sky-500 hover:brightness-110 text-white flex items-center justify-center shadow-md shadow-indigo-500/25 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-shrink-0"
-            >
-              {loading ? (
-                <Loader2 className="w-4.5 h-4.5 animate-spin" />
-              ) : (
-                <Send className={`w-4.5 h-4.5 ${direction === 'rtl' ? 'rotate-180' : ''}`} />
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
+        {loading ? (
+          <Loader2 className="w-4.5 h-4.5 animate-spin" />
+        ) : (
+          <Send className={`w-4.5 h-4.5 ${direction === 'rtl' ? 'rotate-180' : ''}`} />
+        )}
+      </button>
     </div>
+  );
+
+  return (
+    <LiquidGlassModal
+      isOpen={isOpen}
+      onClose={onClose}
+      dir={direction}
+      size="lg"
+      accent="purple"
+      zIndexClass="z-[100]"
+      icon={Sparkles}
+      title={copy.title}
+      headerExtra={headerExtra}
+      footer={chatFooter}
+      closeLabel={copy.closeLabel}
+      shellClassName="h-[86dvh] sm:h-[82dvh] max-w-3xl"
+      bodyClassName="px-4 sm:px-6 py-5 space-y-4"
+    >
+      {messages.length === 0 && !loading ? (
+        <div className="h-full flex flex-col items-center justify-center text-center px-4 select-none">
+          <div className="w-16 h-16 rounded-3xl ks-glass-card flex items-center justify-center text-purple-600 dark:text-purple-400 mb-4">
+            <Bot className="w-8 h-8" />
+          </div>
+          <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-slate-100 mb-1.5">
+            {copy.welcomeTitle}
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 max-w-md leading-relaxed">
+            {copy.welcomeSubtitle}
+          </p>
+        </div>
+      ) : (
+        <>
+          {messages.map((msg) => {
+            const isUser = msg.role === 'user';
+            return (
+              <div
+                key={msg.id}
+                className={`flex items-end gap-2.5 ${isUser ? 'justify-end' : 'justify-start'}`}
+              >
+                {!isUser && (
+                  <div className="w-8 h-8 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white shadow-sm flex-shrink-0 mb-0.5">
+                    <Bot className="w-4 h-4" />
+                  </div>
+                )}
+
+                <div
+                  className={`group relative max-w-[88%] sm:max-w-[80%] rounded-2xl px-4 py-3 transition-all ${
+                    isUser
+                      ? 'bg-gradient-to-r from-indigo-600 to-sky-600 text-white shadow-md shadow-indigo-500/20 rounded-be-sm'
+                      : 'ks-glass-card rounded-bs-sm'
+                  }`}
+                >
+                  {isUser ? (
+                    <p className="text-xs sm:text-[13.5px] leading-relaxed whitespace-pre-wrap break-words">
+                      {msg.text}
+                    </p>
+                  ) : (
+                    <>
+                      <ChatMarkdown content={msg.text} />
+                      <div className="mt-2 pt-1.5 border-t border-slate-200/60 dark:border-white/10 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyMessage(msg)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-medium text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/10 transition-all cursor-pointer"
+                          title={copy.copyAnswer}
+                        >
+                          {copiedId === msg.id ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-500" />
+                              <span className="text-emerald-600 dark:text-emerald-400">{copy.copied}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>{copy.copyAnswer}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Live Thinking & DB Query Indicator */}
+          {loading && (
+            <div className="flex items-end gap-2.5 justify-start animate-fade-in">
+              <div className="w-8 h-8 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center text-white shadow-sm flex-shrink-0">
+                <Loader2 className="w-4 h-4 animate-spin" />
+              </div>
+              <div className="px-4 py-3 ks-glass-card rounded-bs-sm flex items-center gap-2 text-xs font-semibold text-purple-600 dark:text-purple-400">
+                <Database className="w-3.5 h-3.5 animate-pulse flex-shrink-0" />
+                <span>{statusText || copy.thinkingDefault}</span>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Error Banner */}
+      {error && (
+        <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-400/30 text-rose-700 dark:text-rose-300 text-xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+            <span className="leading-relaxed">{error}</span>
+          </div>
+          {messages.length > 0 && messages[messages.length - 1]?.role === 'user' && !loading && (
+            <button
+              type="button"
+              onClick={handleRetryLast}
+              className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-700 dark:text-rose-200 font-bold text-[11px] flex items-center gap-1 flex-shrink-0 transition-all cursor-pointer active:scale-95"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>{copy.retryLabel}</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      <div ref={messagesEndRef} />
+    </LiquidGlassModal>
   );
 }

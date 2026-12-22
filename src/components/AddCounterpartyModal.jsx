@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useProject } from '../context/ProjectContext';
 import { db, generateCounterpartyId, DEFAULT_PROJECT_ID } from '../db/db';
@@ -334,66 +334,88 @@ export function AddCounterpartyModal({ isOpen, onClose, editingCounterparty = nu
     { id: 'other', label: c.roleOther, icon: User, desc: c.roleOtherDesc }
   ];
 
-  const modalContent = (
-    <div 
-      dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[100] bg-slate-900/60 flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden text-slate-900 dark:text-white select-none animate-in fade-in duration-150"
-      role="dialog"
-      aria-modal="true"
-    >
-      {/* هدر شیشه‌ای اختصاصی (Apple Liquid Glass Header) */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 shrink-0 shadow-xs z-20">
-        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-sky-500/25 shrink-0">
-              <Briefcase className="w-5 h-5 stroke-[2.2]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                  {editingCounterparty ? c.editTitle : c.addTitle}
-                </h2>
-                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 border border-sky-200/60 dark:border-sky-900/60">
-                  {currentProject?.name || c.activeProject}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                {c.headerDesc}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
-            title={c.closeTooltip}
-          >
-            <X className="w-5 h-5" />
-          </button>
+  const modalFooter = (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 ks-glass-subpanel text-xs text-slate-600 dark:text-slate-300 font-medium">
+          <span>{c.dockRelationType}</span>
+          <span className="font-bold text-sky-600 dark:text-sky-400">
+            {counterpartyTypes.find(t => t.id === formData.type)?.label}
+          </span>
         </div>
+        {formData.contractValue && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 ks-glass-subpanel text-xs">
+            <span className="text-slate-500 dark:text-slate-400">{c.dockContractAmount}</span>
+            <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400" dir="ltr">
+              {formData.contractValue} {getCurrencySymbol(currency, language)}
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* بدنه اصلی اسکرول‌پذیر با پس‌زمینه #f3f6f4 و گرید ۱۲ ستونه دسکتاپ */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#f3f6f4] dark:bg-slate-950 py-5 px-3 sm:px-6 pb-28">
-        <div className="max-w-6xl mx-auto w-full space-y-4">
+      <div className="flex items-center justify-end gap-2.5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 sm:px-5 h-10 rounded-2xl text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 font-bold text-xs transition-all cursor-pointer active:scale-95"
+        >
+          <span>{c.cancelBtn}</span>
+          <kbd className="hidden sm:inline-block ms-1.5 px-1.5 py-0.5 text-[10px] bg-white/70 dark:bg-white/10 text-slate-600 dark:text-slate-300 rounded font-mono">
+            ESC
+          </kbd>
+        </button>
 
-          {/* پیام خطای اعتبارسنجی فرم */}
-          {formError && (
-            <div className="p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 shadow-xs animate-in slide-in-from-top-1">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{formError}</span>
-            </div>
+        <button
+          type="submit"
+          form="counterparty-form"
+          disabled={isSubmitting || !formData.name.trim()}
+          className="px-5 sm:px-7 h-10 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-black text-xs rounded-2xl shadow-lg shadow-sky-500/30 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isSubmitting ? (
+            <span>{c.savingBtn}</span>
+          ) : (
+            <>
+              <Check className="w-4 h-4" />
+              <span>{editingCounterparty ? c.saveEditBtn : c.saveAddBtn}</span>
+            </>
           )}
+        </button>
+      </div>
+    </div>
+  );
 
-          <form id="counterparty-form" onSubmit={handleSubmit}>
+  return (
+    <LiquidGlassModal
+      isOpen={isOpen}
+      onClose={onClose}
+      dir={direction}
+      size="xl"
+      accent="sky"
+      icon={Briefcase}
+      title={editingCounterparty ? c.editTitle : c.addTitle}
+      badge={currentProject?.name || c.activeProject}
+      subtitle={c.headerDesc}
+      closeLabel={c.closeTooltip}
+      footer={modalFooter}
+      bodyClassName="p-4 sm:p-6 select-none"
+    >
+      <div className="space-y-4">
+        {/* پیام خطای اعتبارسنجی فرم */}
+        {formError && (
+          <div className="p-3.5 rounded-2xl text-xs font-bold flex items-center gap-2.5 bg-rose-500/15 border border-rose-400/30 text-rose-700 dark:text-rose-300 shadow-xs animate-in slide-in-from-top-1">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{formError}</span>
+          </div>
+        )}
+
+        <form id="counterparty-form" onSubmit={handleSubmit}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               
               {/* ستون راست (۷ ستون دسکتاپ): نقش رابطه و اطلاعات هویتی */}
               <div className="lg:col-span-7 space-y-4">
                 
                 {/* کارت ۱: انتخاب نقش و رابطه با پروژه */}
-                <div className="p-4 sm:p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+                <div className="p-4 sm:p-5 ks-glass-card space-y-3.5">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                     <span className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-2">
                       <Briefcase className="w-4 h-4 text-sky-500" />
@@ -429,7 +451,7 @@ export function AddCounterpartyModal({ isOpen, onClose, editingCounterparty = nu
                 </div>
 
                 {/* کارت ۲: مشخصات فردی، نام تجاری و اطلاعات ارتباطی */}
-                <div className="p-4 sm:p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-4 sm:p-5 ks-glass-card space-y-4">
                   <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800 text-xs font-black text-slate-800 dark:text-slate-200">
                     <User className="w-4 h-4 text-sky-500" />
                     <span>{c.identitySectionTitle}</span>
@@ -485,7 +507,7 @@ export function AddCounterpartyModal({ isOpen, onClose, editingCounterparty = nu
                 </div>
 
                 {/* کارت ۳: یکپارچگی با پرسنل و اکیپ روزمزد */}
-                <div className="p-4 sm:p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-4 sm:p-5 ks-glass-card space-y-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-200">
                       <Users className="w-4 h-4 text-amber-500" />
@@ -584,7 +606,7 @@ export function AddCounterpartyModal({ isOpen, onClose, editingCounterparty = nu
               <div className="lg:col-span-5 space-y-4">
                 
                 {/* کارت ۳: مبالغ مالی و قرارداد توافق‌شده */}
-                <div className="p-4 sm:p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+                <div className="p-4 sm:p-5 ks-glass-card space-y-3.5">
                   <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800 text-xs font-black text-slate-800 dark:text-slate-200">
                     <Coins className="w-4 h-4 text-emerald-500" />
                     <span>{c.financeSectionTitle}</span>
@@ -617,7 +639,7 @@ export function AddCounterpartyModal({ isOpen, onClose, editingCounterparty = nu
                 </div>
 
                 {/* کارت ۴: وضعیت همکاری پروژه */}
-                <div className="p-4 sm:p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3">
+                <div className="p-4 sm:p-5 ks-glass-card space-y-3">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     {c.statusSectionTitle}
                   </label>
@@ -673,63 +695,7 @@ export function AddCounterpartyModal({ isOpen, onClose, editingCounterparty = nu
 
             </div>
           </form>
-
         </div>
-      </div>
-
-      {/* داک چسبان شیشه‌ای پایین (Sticky Apple Liquid Glass Bottom Dock) */}
-      <div className="fixed bottom-0 start-0 end-0 z-30 p-3 sm:px-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-8px_30px_rgb(0,0,0,0.06)] flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-medium">
-            <span>{c.dockRelationType}</span>
-            <span className="font-bold text-sky-600 dark:text-sky-400">
-              {counterpartyTypes.find(t => t.id === formData.type)?.label}
-            </span>
-          </div>
-          {formData.contractValue && (
-            <>
-              <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-              <div className="flex items-center gap-1.5 text-xs">
-                <span className="text-slate-500 dark:text-slate-400">{c.dockContractAmount}</span>
-                <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400" dir="ltr">
-                  {formData.contractValue} {getCurrencySymbol(currency, language)}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 sm:px-5 h-10 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all cursor-pointer active:scale-95"
-          >
-            <span>{c.cancelBtn}</span>
-            <kbd className="hidden sm:inline-block ms-1.5 px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-700 text-slate-500 dark:text-slate-300 rounded font-mono">
-              ESC
-            </kbd>
-          </button>
-
-          <button
-            type="submit"
-            form="counterparty-form"
-            disabled={isSubmitting || !formData.name.trim()}
-            className="px-5 sm:px-7 h-10 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-black text-xs rounded-2xl shadow-md shadow-sky-500/25 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSubmitting ? (
-              <span>{c.savingBtn}</span>
-            ) : (
-              <>
-                <Check className="w-4 h-4" />
-                <span>{editingCounterparty ? c.saveEditBtn : c.saveAddBtn}</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
+      </LiquidGlassModal>
+    );
 }

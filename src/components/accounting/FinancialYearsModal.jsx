@@ -30,6 +30,7 @@ import { db } from '../../db/db';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth, usePermissions } from '../../context/AuthContext';
 import { formatAmount, getCurrencySymbol } from '../../utils/formatters';
+import { LiquidGlassModal } from '../ui/LiquidGlassModal';
 import {
   getFinancialYears,
   ensureDefaultFinancialYears,
@@ -764,7 +765,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
       {/* Permission Guard */}
       {!canManageAccounting ? (
-        <div className="p-8 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-rose-200/80 dark:border-rose-900/50 text-center space-y-3">
+        <div className="p-8 rounded-3xl bg-white/75 dark:bg-slate-900/75 border border-rose-200/80 dark:border-rose-900/50 text-center space-y-3">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center">
             <ShieldAlert className="w-7 h-7" />
           </div>
@@ -851,15 +852,15 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
               {/* 3 Mini Stat Tiles (Matte Glass) */}
               <div className="grid grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm text-center">
+                <div className="p-3.5 rounded-2xl ks-glass-card text-center">
                   <div className="text-xl font-black text-slate-900 dark:text-white font-mono">{stats.total}</div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">{txt.summaryTotalYears}</div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm text-center">
+                <div className="p-3.5 rounded-2xl ks-glass-card text-center">
                   <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">{stats.open}</div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">{txt.summaryOpenYears}</div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm text-center">
+                <div className="p-3.5 rounded-2xl ks-glass-card text-center">
                   <div className="text-xl font-black text-amber-600 dark:text-amber-400 font-mono">{stats.closed}</div>
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">{txt.summaryClosedYears}</div>
                 </div>
@@ -869,7 +870,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
             {/* Right / End 7 Columns: List of Fiscal Years */}
             <div className="lg:col-span-7 space-y-3">
               {financialYears.length === 0 ? (
-                <div className="p-10 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-3">
+                <div className="p-10 rounded-3xl bg-white/75 dark:bg-slate-900/75 border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-3">
                   <Calendar className="w-10 h-10 mx-auto text-slate-400" />
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{txt.emptyYears}</p>
                 </div>
@@ -883,7 +884,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
                   return (
                     <div
                       key={fy.id}
-                      className={`p-4 sm:p-5 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border transition-all shadow-sm space-y-3 ${
+                      className={`p-4 sm:p-5 rounded-3xl bg-white/75 dark:bg-slate-900/75 border transition-all shadow-sm space-y-3 ${
                         isCurrentDefault
                           ? 'border-sky-400/80 dark:border-sky-500/60 ring-1 ring-sky-500/20'
                           : isClosed
@@ -1041,13 +1042,13 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
   // Create / Edit Form Overlay (Apple Liquid Glass)
   const formModal = isFormOpen && createPortal(
     <div
-      className="fixed inset-0 z-[10002] bg-slate-900/60 flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[10002] ks-glass-backdrop flex items-center justify-center p-3 sm:p-5"
       onClick={(e) => { if (e.target === e.currentTarget) setIsFormOpen(false); }}
     >
       <form
         dir={direction}
         onSubmit={handleSaveForm}
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl overflow-hidden bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.18),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl overflow-hidden ks-glass-shell rounded-[28px] sm:rounded-[32px]"
       >
         {/* Header */}
         <div className="px-6 py-4 flex items-center justify-between border-b border-white/40 dark:border-slate-800/80">
@@ -1068,7 +1069,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
         <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-5">
           {/* Primary 7 cols */}
           <div className="md:col-span-7 space-y-4">
-            <div className="p-4 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="p-4 rounded-3xl ks-glass-card space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   {txt.titleLabel}
@@ -1136,7 +1137,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
           {/* Meta / Calendar 5 cols */}
           <div className="md:col-span-5 space-y-4">
-            <div className="p-4 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="p-4 rounded-3xl ks-glass-card space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
                   {txt.calendarTypeLabel}
@@ -1209,7 +1210,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
         </div>
 
         {/* Sticky Glass Bottom Dock */}
-        <div className="px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 ks-glass-footer flex items-center justify-between gap-3">
           <div className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
             {formStartDisplay} — {formEndDisplay}
           </div>
@@ -1239,12 +1240,12 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
   // 2-Step Closing Wizard Modal (Apple Liquid Glass)
   const closingWizardModal = closingYearTarget && createPortal(
     <div
-      className="fixed inset-0 z-[10003] bg-slate-900/60 flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[10003] ks-glass-backdrop flex items-center justify-center p-3 sm:p-5"
       onClick={(e) => { if (e.target === e.currentTarget && !isExecutingClose) setClosingYearTarget(null); }}
     >
       <div
         dir={direction}
-        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.22),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.65),inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+        className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl overflow-hidden ks-glass-shell rounded-[28px] sm:rounded-[32px]"
       >
         {/* Top Header + Stepper */}
         <div className="px-6 py-4 border-b border-white/40 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1291,7 +1292,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
             <div className="space-y-5">
               {/* Draft Vouchers Gate */}
               <div
-                className={`p-5 rounded-3xl backdrop-blur-2xl border shadow-sm space-y-4 ${
+                className={`p-5 rounded-3xl border shadow-sm space-y-4 ${
                   auditSummary.draftCount > 0
                     ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800'
                     : 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
@@ -1349,13 +1350,13 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
               {/* 4 Audit Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-4 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm">
+                <div className="p-4 rounded-2xl ks-glass-card">
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.periodTxCountLabel}</div>
                   <div className="text-xl font-black text-slate-900 dark:text-white font-mono mt-1">
                     {auditSummary.totalPeriodTransactions}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm">
+                <div className="p-4 rounded-2xl ks-glass-card">
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.openChequesLabel}</div>
                   <div className="text-xl font-black text-sky-600 dark:text-sky-400 font-mono mt-1">
                     {auditSummary.openChequesCount}
@@ -1364,13 +1365,13 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
                     {formatAmount(auditSummary.openChequesAmount, auditSummary.currency)} {getCurrencySymbol(auditSummary.currency, language)}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm">
+                <div className="p-4 rounded-2xl ks-glass-card">
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.overdueChequesLabel}</div>
                   <div className={`text-xl font-black font-mono mt-1 ${auditSummary.overdueChequesCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
                     {auditSummary.overdueChequesCount}
                   </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm">
+                <div className="p-4 rounded-2xl ks-glass-card">
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.openLoansLabel}</div>
                   <div className="text-xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">
                     {auditSummary.openLoansCount}
@@ -1385,7 +1386,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
             /* STEP 2: Closing Balances Preview + P&L Carry-Over + Final Confirm */
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
               {/* 7 cols: Accounts Ending Balance Table */}
-              <div className="lg:col-span-7 p-4 sm:p-5 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm space-y-3">
+              <div className="lg:col-span-7 p-4 sm:p-5 rounded-3xl ks-glass-card space-y-3">
                 <h4 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-2">
                   <Landmark className="w-4 h-4 text-sky-500" />
                   <span>{txt.closingAccountsTitle}</span>
@@ -1437,7 +1438,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
               {/* 5 cols: P&L + Retained Earnings + Closing Notes */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="p-4 sm:p-5 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm space-y-2.5 text-xs">
+                <div className="p-4 sm:p-5 rounded-3xl ks-glass-card space-y-2.5 text-xs">
                   <h4 className="font-black text-slate-800 dark:text-white flex items-center gap-2 pb-1">
                     {auditSummary.netProfitLoss >= 0 ? (
                       <TrendingUp className="w-4 h-4 text-emerald-500" />
@@ -1470,7 +1471,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
                   </div>
                 </div>
 
-                <div className="p-4 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-sm space-y-3">
+                <div className="p-4 rounded-3xl ks-glass-card space-y-3">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     {txt.closingNotesLabel}
                   </label>
@@ -1499,7 +1500,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
         </div>
 
         {/* Sticky Glass Bottom Dock */}
-        <div className="px-6 py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 ks-glass-footer flex flex-wrap items-center justify-between gap-3">
           <div>
             {wizardStep === 2 && (
               <button
@@ -1553,13 +1554,13 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
   // Admin Reopen Modal
   const reopenModal = reopenTarget && createPortal(
     <div
-      className="fixed inset-0 z-[10004] bg-slate-900/60 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[10004] ks-glass-backdrop flex items-center justify-center p-4"
       onClick={(e) => { if (e.target === e.currentTarget && !isReopening) setReopenTarget(null); }}
     >
       <form
         dir={direction}
         onSubmit={handleConfirmReopen}
-        className="w-full max-w-lg rounded-3xl overflow-hidden bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.22)]"
+        className="w-full max-w-lg rounded-3xl overflow-hidden ks-glass-shell rounded-[28px] sm:rounded-[32px]"
       >
         <div className="px-6 py-4 border-b border-white/40 dark:border-slate-800 flex items-center justify-between">
           <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
@@ -1576,7 +1577,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
             {txt.reopenWarning}
           </div>
 
-          <div className="p-4 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800 space-y-2">
+          <div className="p-4 rounded-2xl ks-glass-card space-y-2">
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
               {txt.reopenReasonLabel}
             </label>
@@ -1591,7 +1592,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+        <div className="px-6 py-4 ks-glass-footer flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => setReopenTarget(null)}
@@ -1615,12 +1616,12 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
   // Closing Snapshot Viewer Modal
   const snapshotModal = snapshotTarget?.closingSnapshot && createPortal(
     <div
-      className="fixed inset-0 z-[10004] bg-slate-900/60 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[10004] ks-glass-backdrop flex items-center justify-center p-4"
       onClick={(e) => { if (e.target === e.currentTarget) setSnapshotTarget(null); }}
     >
       <div
         dir={direction}
-        className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-3xl overflow-hidden bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.22)]"
+        className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-3xl overflow-hidden ks-glass-shell rounded-[28px] sm:rounded-[32px]"
       >
         <div className="px-6 py-4 border-b border-white/40 dark:border-slate-800 flex items-center justify-between">
           <div>
@@ -1641,25 +1642,25 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
         <div className="p-5 overflow-y-auto space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800">
+            <div className="p-3.5 rounded-2xl ks-glass-card">
               <div className="text-[10px] text-slate-500 font-bold">{txt.totalIncomeLabel}</div>
               <div className="text-sm font-black font-mono text-emerald-600 mt-1">
                 {formatAmount(snapshotTarget.closingSnapshot.totalIncome, snapshotTarget.closingSnapshot.currency)}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800">
+            <div className="p-3.5 rounded-2xl ks-glass-card">
               <div className="text-[10px] text-slate-500 font-bold">{txt.totalExpenseLabel}</div>
               <div className="text-sm font-black font-mono text-rose-500 mt-1">
                 {formatAmount(snapshotTarget.closingSnapshot.totalExpense, snapshotTarget.closingSnapshot.currency)}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800">
+            <div className="p-3.5 rounded-2xl ks-glass-card">
               <div className="text-[10px] text-slate-500 font-bold">{txt.netProfitLossLabel}</div>
               <div className={`text-sm font-black font-mono mt-1 ${(snapshotTarget.closingSnapshot.netProfitLoss || 0) >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
                 {formatAmount(snapshotTarget.closingSnapshot.netProfitLoss, snapshotTarget.closingSnapshot.currency)}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800">
+            <div className="p-3.5 rounded-2xl ks-glass-card">
               <div className="text-[10px] text-slate-500 font-bold">{txt.totalCashBankLabel}</div>
               <div className="text-sm font-black font-mono text-sky-600 mt-1">
                 {formatAmount(snapshotTarget.closingSnapshot.totalCashAndBank, snapshotTarget.closingSnapshot.currency)}
@@ -1667,7 +1668,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
             </div>
           </div>
 
-          <div className="p-4 rounded-3xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800">
+          <div className="p-4 rounded-3xl ks-glass-card">
             <h4 className="text-xs font-black text-slate-800 dark:text-white mb-3">{txt.closingAccountsTitle}</h4>
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
               {Object.values(snapshotTarget.closingSnapshot.accountClosingBalances || {}).map((acc) => (
@@ -1682,7 +1683,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
           </div>
 
           {snapshotTarget.closingNotes && (
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-slate-900/75 border border-white/80 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+            <div className="p-3.5 rounded-2xl ks-glass-card text-xs text-slate-600 dark:text-slate-300">
               <strong className="block text-[11px] mb-1 text-slate-800 dark:text-white">{txt.closingNotesLabel}:</strong>
               {snapshotTarget.closingNotes}
             </div>
@@ -1703,7 +1704,7 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
           )}
         </div>
 
-        <div className="px-6 py-3.5 bg-white/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+        <div className="px-6 py-3.5 ks-glass-footer flex justify-end">
           <button
             type="button"
             onClick={() => setSnapshotTarget(null)}
@@ -1720,12 +1721,12 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
   // Delete Confirmation Modal (No browser window.confirm)
   const deleteConfirmModal = deleteTarget && createPortal(
     <div
-      className="fixed inset-0 z-[10005] bg-slate-900/60 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[10005] ks-glass-backdrop flex items-center justify-center p-4"
       onClick={(e) => { if (e.target === e.currentTarget) setDeleteTarget(null); }}
     >
       <div
         dir={direction}
-        className="w-full max-w-md rounded-3xl overflow-hidden bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.22)] p-6 space-y-4"
+        className="w-full max-w-md rounded-3xl overflow-hidden ks-glass-shell rounded-[28px] sm:rounded-[32px] p-6 space-y-4"
       >
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-600 flex items-center justify-center shrink-0">
@@ -1757,6 +1758,8 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
     document.body
   );
 
+  const hasSubModal = Boolean(isFormOpen || closingYearTarget || reopenTarget || snapshotTarget || deleteTarget);
+
   if (embedded) {
     return (
       <>
@@ -1772,17 +1775,20 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
 
   return (
     <>
-      {createPortal(
-        <div
-          className="fixed inset-0 z-[10000] bg-slate-900/60 flex items-center justify-center p-2.5 sm:p-5"
-          onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
-        >
-          <div className="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-3xl p-5 sm:p-7 bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/70 dark:border-white/10 shadow-[0_25px_60px_rgba(0,0,0,0.18),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_25px_60px_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.1)]">
-            {mainContent}
-          </div>
-        </div>,
-        document.body
-      )}
+      <LiquidGlassModal
+        isOpen={isOpen}
+        onClose={onClose}
+        dir={direction}
+        size="xl"
+        accent="emerald"
+        zIndexClass="z-[10000]"
+        hideHeader
+        closeOnEscape={!hasSubModal}
+        closeOnBackdrop={!hasSubModal}
+        bodyClassName="p-5 sm:p-7"
+      >
+        {mainContent}
+      </LiquidGlassModal>
       {formModal}
       {closingWizardModal}
       {reopenModal}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useProject } from '../context/ProjectContext';
 import { emitToast } from '../context/NotificationContext';
@@ -450,77 +450,108 @@ export function TaskFormModal({
       ? customGroup.trim() || copy.customGroupFallback
       : selectedGroup || copy.generalWorkshopFallback;
 
-  const modalContent = (
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  const modalFooter = (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border ${statusMeta.badgeClass}`}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          <span>{statusMeta.label}</span>
+        </span>
+
+        {priorityMeta && (
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border ${priorityMeta.badgeClass}`}
+          >
+            <Flag className="w-3.5 h-3.5" />
+            <span>{priorityMeta.label}</span>
+          </span>
+        )}
+
+        <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 ks-glass-subpanel text-[11px] font-bold text-slate-700 dark:text-slate-200">
+          <Users className="w-3.5 h-3.5 text-indigo-500" />
+          <span>{activeGroupLabel}</span>
+        </span>
+
+        {estimatedHours && (
+          <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/30">
+            <Clock className="w-3.5 h-3.5" />
+            <span>
+              {formatNumber(estimatedHours)} {copy.hoursUnit}
+            </span>
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center justify-end gap-2.5">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={isSubmitting}
+          className="px-5 py-2.5 rounded-2xl text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 text-xs sm:text-sm font-bold transition-all cursor-pointer"
+        >
+          {copy.cancelBtn}
+        </button>
+
+        <button
+          type="submit"
+          form="task-glass-form"
+          disabled={isSubmitting}
+          className={`px-6 py-2.5 rounded-2xl text-white text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${
+            isEditing
+              ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/30'
+              : isSubtask
+              ? 'bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 shadow-sky-500/30'
+              : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-indigo-600/30'
+          }`}
+        >
+          {isSubmitting ? (
+            <span>{copy.saving}</span>
+          ) : (
+            <>
+              <span>
+                {isEditing
+                  ? copy.saveChangesBtn
+                  : isSubtask
+                  ? copy.submitSubtaskBtn
+                  : copy.submitTaskBtn}
+              </span>
+              <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <LiquidGlassModal
+      isOpen={isOpen}
+      onClose={onClose}
       dir={direction}
+      size="lg"
+      accent={isEditing ? 'amber' : isSubtask ? 'sky' : 'indigo'}
+      zIndexClass="z-[120]"
+      icon={isEditing ? Edit2 : isSubtask ? Layers : ListTodo}
+      title={
+        isEditing
+          ? copy.editTaskTitle
+          : isSubtask
+          ? copy.addSubtaskTitle
+          : copy.createTaskTitle
+      }
+      badge={currentProject?.name || copy.activeProject}
+      subtitle={
+        parentTask
+          ? copy.parentTaskContext(parentTask.title)
+          : copy.defaultSubtitle
+      }
+      closeLabel={copy.closeEsc}
+      footer={modalFooter}
+      bodyClassName="p-4 sm:p-6 select-none"
     >
-      <div className="bg-[#f3f6f4] dark:bg-slate-950 rounded-3xl w-full max-w-5xl max-h-[93vh] flex flex-col shadow-[0_24px_60px_rgba(0,0,0,0.28)] border border-white/60 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 duration-200">
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* 1. HEADER                                                   */}
-        {/* ─────────────────────────────────────────────────────────── */}
-        <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-3.5 shrink-0 z-20">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center text-white shadow-md shrink-0 ${
-                  isEditing
-                    ? 'bg-gradient-to-tr from-amber-500 to-orange-500 shadow-amber-500/25'
-                    : isSubtask
-                    ? 'bg-gradient-to-tr from-sky-500 to-indigo-600 shadow-sky-500/25'
-                    : 'bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-indigo-600/25'
-                }`}
-              >
-                {isEditing ? (
-                  <Edit2 className="w-5 h-5 stroke-[2.2]" />
-                ) : isSubtask ? (
-                  <Layers className="w-5 h-5 stroke-[2.2]" />
-                ) : (
-                  <ListTodo className="w-5 h-5 stroke-[2.2]" />
-                )}
-              </div>
-
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                    {isEditing
-                      ? copy.editTaskTitle
-                      : isSubtask
-                      ? copy.addSubtaskTitle
-                      : copy.createTaskTitle}
-                  </h2>
-                  <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
-                    {currentProject?.name || copy.activeProject}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                  {parentTask
-                    ? copy.parentTaskContext(parentTask.title)
-                    : copy.defaultSubtitle}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95 cursor-pointer shrink-0"
-              title={copy.closeEsc}
-              aria-label={copy.closeEsc}
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* 2. BODY                                                     */}
-        {/* ─────────────────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto bg-[#f3f6f4] dark:bg-slate-950 p-4 sm:p-6">
-          <form id="task-glass-form" onSubmit={handleSubmit} className="space-y-5">
+      <form id="task-glass-form" onSubmit={handleSubmit} className="space-y-5">
             {formError && (
               <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-2 animate-in fade-in">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -531,7 +562,7 @@ export function TaskFormModal({
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* PRIMARY COLUMN (7 Cols) */}
               <div className="lg:col-span-7 space-y-5">
-                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
@@ -596,7 +627,7 @@ export function TaskFormModal({
                 </div>
 
                 {/* Card 2: Assigned Work Team / Group */}
-                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
@@ -695,7 +726,7 @@ export function TaskFormModal({
 
               {/* SECONDARY COLUMN (5 Cols) */}
               <div className="lg:col-span-5 space-y-5">
-                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
                   <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                       <Flag className="w-4 h-4" />
@@ -793,7 +824,7 @@ export function TaskFormModal({
                 </div>
 
                 {/* Card 4: Time Estimation & Schedule */}
-                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 rounded-3xl bg-white/85 dark:bg-slate-900/85 border border-slate-200/80 dark:border-slate-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
                   <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                       <CalendarClock className="w-4 h-4" />
@@ -905,88 +936,6 @@ export function TaskFormModal({
               </div>
             </div>
           </form>
-        </div>
-
-        {/* ─────────────────────────────────────────────────────────── */}
-        {/* 3. STICKY BOTTOM DOCK                                       */}
-        {/* ─────────────────────────────────────────────────────────── */}
-        <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 shrink-0 shadow-lg z-20">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border ${statusMeta.badgeClass}`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{statusMeta.label}</span>
-              </span>
-
-              {priorityMeta && (
-                <span
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-black border ${priorityMeta.badgeClass}`}
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  <span>{priorityMeta.label}</span>
-                </span>
-              )}
-
-              <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                <Users className="w-3.5 h-3.5 text-indigo-500" />
-                <span>{activeGroupLabel}</span>
-              </span>
-
-              {estimatedHours && (
-                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>
-                    {formatNumber(estimatedHours)} {copy.hoursUnit}
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={isSubmitting}
-                className="px-5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer"
-              >
-                {copy.cancelBtn}
-              </button>
-
-              <button
-                type="submit"
-                form="task-glass-form"
-                disabled={isSubmitting}
-                className={`px-6 py-2.5 rounded-2xl text-white text-xs sm:text-sm font-black flex items-center gap-2 shadow-lg transition-all active:scale-95 cursor-pointer disabled:opacity-50 ${
-                  isEditing
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-amber-500/25'
-                    : isSubtask
-                    ? 'bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 shadow-sky-500/25'
-                    : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-indigo-600/25'
-                }`}
-              >
-                {isSubmitting ? (
-                  <span>{copy.saving}</span>
-                ) : (
-                  <>
-                    <span>
-                      {isEditing
-                        ? copy.saveChangesBtn
-                        : isSubtask
-                        ? copy.submitSubtaskBtn
-                        : copy.submitTaskBtn}
-                    </span>
-                    <ArrowRight className={`w-4 h-4 ${isRtl ? 'rotate-180' : ''}`} />
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      </LiquidGlassModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

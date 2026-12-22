@@ -323,7 +323,8 @@ export function SubsidiarySearchModal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[100] w-screen h-screen flex items-start justify-center p-3 sm:p-4 pt-24 sm:pt-28 bg-transparent animate-in fade-in duration-150"
+      dir={language === 'en' ? 'ltr' : 'rtl'}
+      className="fixed inset-0 z-[100] ks-glass-backdrop flex items-start justify-center p-3 sm:p-4 pt-20 sm:pt-28"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -333,13 +334,13 @@ export function SubsidiarySearchModal({
       aria-modal="true"
     >
       <div
-        className="relative w-full max-w-xl bg-white/55 dark:bg-slate-950/55 backdrop-blur-3xl backdrop-saturate-200 rounded-3xl shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.9),0_20px_50px_rgba(0,0,0,0.12)] dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.08),0_20px_50px_rgba(0,0,0,0.5)] border border-white/80 dark:border-white/10 flex flex-col overflow-hidden max-h-[52vh] sm:max-h-[55vh] animate-in zoom-in-95 duration-150"
+        className="relative w-full max-w-xl ks-glass-shell rounded-[28px] sm:rounded-[32px] flex flex-col overflow-hidden max-h-[60dvh] sm:max-h-[58dvh] animate-in zoom-in-95 fade-in duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* هدر اسپات‌لایت با اینپوت جستجو */}
-        <div className="p-3 sm:p-3.5 border-b border-slate-200/50 dark:border-white/10 bg-white/30 dark:bg-white/[0.03]">
+        <div className="p-3 sm:p-3.5 ks-glass-header">
           <div className="relative flex items-center">
-            <Search className="w-5 h-5 absolute right-3.5 text-slate-400 dark:text-slate-400 pointer-events-none" />
+            <Search className="w-5 h-5 absolute start-3.5 text-slate-500 dark:text-slate-400 pointer-events-none" />
             <input
               ref={inputRef}
               type="text"
@@ -347,7 +348,7 @@ export function SubsidiarySearchModal({
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder={txt.searchPh}
-              className="w-full pr-11 pl-10 py-2.5 sm:py-3 text-sm sm:text-base rounded-2xl bg-white/40 dark:bg-white/[0.05] border border-white/80 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 backdrop-blur-md transition-all shadow-inner"
+              className="w-full ps-11 pe-10 py-2.5 sm:py-3 text-sm sm:text-base rounded-2xl bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all"
             />
             {searchQuery ? (
               <button
@@ -356,13 +357,13 @@ export function SubsidiarySearchModal({
                   setSearchQuery('');
                   inputRef.current?.focus();
                 }}
-                className="absolute left-3 p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition-colors"
+                className="absolute end-3 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
                 aria-label={txt.clearAria}
               >
                 <X className="w-4 h-4" />
               </button>
             ) : (
-              <span className="absolute left-3 hidden sm:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-300/50 dark:border-slate-700">
+              <span className="absolute end-3 hidden sm:inline-flex text-[10px] font-mono px-1.5 py-0.5 rounded-md ks-glass-subpanel text-slate-600 dark:text-slate-300">
                 Shift+M
               </span>
             )}

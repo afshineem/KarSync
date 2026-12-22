@@ -56,6 +56,7 @@ import { AdvancePaymentModal } from './AdvancePaymentModal';
 import { SettlementModal } from './SettlementModal';
 import { QuickMonthAttendanceModal } from './QuickMonthAttendanceModal';
 import { VoucherBadge } from './accounting/VoucherBadge';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 
 const COPY = {
   fa: {
@@ -796,190 +797,213 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
 
   if (!isOpen || !workerId) return null;
 
-  const modalContent = (
-    <div 
-      dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[120] bg-[#f3f6f4] dark:bg-slate-950 flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden select-none"
-    >
-      {/* Modal Header */}
-      <header className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 shrink-0 z-20 shadow-xs">
-        <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3.5">
-          <div className="flex items-center justify-between gap-2.5 sm:gap-4">
-            {/* Left: Avatar + Worker Info */}
-            <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-              <div className="relative shrink-0">
-                <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white font-black text-lg sm:text-xl flex items-center justify-center shadow-lg shadow-sky-500/25 border border-white/60 dark:border-slate-800">
-                  {worker?.name ? worker.name.charAt(0) : <User className="w-5 h-5 sm:w-6 sm:h-6" />}
-                </div>
-                <span 
-                  className={`absolute -bottom-0.5 -end-0.5 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border-2 border-white dark:border-slate-900 shadow-xs ${
-                    worker?.isActive !== false ? 'bg-emerald-500' : 'bg-rose-500'
-                  }`} 
-                  title={worker?.isActive !== false ? c.active : c.inactive}
-                />
-              </div>
+  const hasSubModal = Boolean(editingLog || isAdvanceModalOpen || isQuickAttendanceOpen || isSettlementModalOpen || isQRModalOpen);
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                  <h2 className="text-base sm:text-xl font-black text-slate-900 dark:text-white truncate tracking-tight">
-                    {worker?.name || '...'}
-                  </h2>
-                  {worker?.role && (
-                    <span className="px-2 py-0.5 rounded-lg sm:rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/60 text-[10px] sm:text-xs font-bold">
-                      {worker.role}
-                    </span>
-                  )}
-                  {group?.name && (
-                    <span className="hidden xs:inline-flex px-2 py-0.5 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] sm:text-xs font-semibold items-center gap-1">
-                      <Layers className="w-3 h-3 text-sky-500" />
-                      <span>{group.name}</span>
-                    </span>
-                  )}
-                  {worker?.isGlobal ? (
-                    <span className="inline-flex px-2 py-0.5 rounded-lg sm:rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 text-[10px] sm:text-xs font-bold items-center gap-1">
-                      <Globe className="w-3 h-3 text-amber-500" />
-                      <span>{language === 'ku' ? 'هەمیشەیی' : language === 'en' ? 'Global Staff' : 'پرسنل ثابت شرکت'}</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex px-2 py-0.5 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] sm:text-xs font-semibold items-center gap-1">
-                      <Building2 className="w-3 h-3 text-slate-400" />
-                      <span>{language === 'ku' ? 'تایبەت بە پڕۆژە' : language === 'en' ? 'Project Staff' : 'مختص پروژه'}</span>
-                    </span>
-                  )}
-                </div>
+  const workerAvatar = (
+    <div className="relative flex items-center justify-center w-full h-full font-black text-base">
+      {worker?.name ? worker.name.charAt(0) : <User className="w-5 h-5" />}
+      <span
+        className={`absolute -bottom-1 -end-1 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-slate-900 shadow-xs ${
+          worker?.isActive !== false ? 'bg-emerald-500' : 'bg-rose-500'
+        }`}
+        title={worker?.isActive !== false ? c.active : c.inactive}
+      />
+    </div>
+  );
 
-                <div className="flex items-center gap-1.5 sm:gap-3 mt-0.5 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex-wrap">
-                  {worker?.phone ? (
-                    <a 
-                      href={`tel:${worker.phone}`} 
-                      className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:underline font-mono font-bold transition-colors"
-                      title={c.phoneCallTitle}
-                    >
-                      <Phone className="w-3 h-3" />
-                      <span>{worker.phone}</span>
-                    </a>
-                  ) : (
-                    <span className="text-slate-400 text-[10px] sm:text-xs">{c.noPhone}</span>
-                  )}
+  const workerBadges = (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      {worker?.role && (
+        <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/30 text-[10px] font-bold">
+          {worker.role}
+        </span>
+      )}
+      {group?.name && (
+        <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full ks-glass-subpanel text-slate-700 dark:text-slate-200 text-[10px] font-semibold items-center gap-1">
+          <Layers className="w-3 h-3 text-sky-500" />
+          <span>{group.name}</span>
+        </span>
+      )}
+      {worker?.isGlobal ? (
+        <span className="inline-flex px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-400/30 text-[10px] font-bold items-center gap-1">
+          <Globe className="w-3 h-3 text-amber-500" />
+          <span>{language === 'ku' ? 'هەمیشەیی' : language === 'en' ? 'Global Staff' : 'پرسنل ثابت شرکت'}</span>
+        </span>
+      ) : (
+        <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full ks-glass-subpanel text-slate-700 dark:text-slate-300 text-[10px] font-semibold items-center gap-1">
+          <Building2 className="w-3 h-3 text-slate-400" />
+          <span>{language === 'ku' ? 'تایبەت بە پڕۆژە' : language === 'en' ? 'Project Staff' : 'مختص پروژه'}</span>
+        </span>
+      )}
+    </div>
+  );
 
-                  <span className="text-slate-300 dark:text-slate-700">•</span>
-                  {worker?.wageType === 'monthly' ? (
-                    <span>
-                      {language === 'fa' ? 'حقوق ماهانه:' : language === 'ku' ? 'مووچەی مانگانە:' : 'Monthly Salary:'}{' '}
-                      <strong className="text-slate-900 dark:text-white font-mono font-bold">
-                        {formatCurrency(worker?.monthlySalary || 0, currency, language)}
-                      </strong>
-                    </span>
-                  ) : (
-                    <span>
-                      {c.dailyRateLabel}{' '}
-                      <strong className="text-slate-900 dark:text-white font-mono font-bold">
-                        {formatCurrency(worker?.dailyRate || 0, currency, language)}
-                      </strong>
-                    </span>
-                  )}
-                  
-                  {Number(worker?.overtimeHourlyRate) > 0 && (
-                    <>
-                      <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">•</span>
-                      <span className="hidden sm:inline">{c.overtimePrefix} <strong className="text-slate-900 dark:text-white font-mono font-bold">{formatCurrency(worker.overtimeHourlyRate, currency, language)}</strong>{c.perHourSuffix}</span>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
+  const workerSubtitle = [
+    worker?.phone || c.noPhone,
+    worker?.wageType === 'monthly'
+      ? `${language === 'fa' ? 'حقوق ماهانه:' : language === 'ku' ? 'مووچەی مانگانە:' : 'Monthly Salary:'} ${formatCurrency(worker?.monthlySalary || 0, currency, language)}`
+      : `${c.dailyRateLabel} ${formatCurrency(worker?.dailyRate || 0, currency, language)}`,
+    Number(worker?.overtimeHourlyRate) > 0
+      ? `${c.overtimePrefix} ${formatCurrency(worker.overtimeHourlyRate, currency, language)}${c.perHourSuffix}`
+      : null
+  ].filter(Boolean).join(' • ');
 
-            {/* Right: Actions (More Tools & Close in same row) */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* More Tools Menu */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsMoreMenuOpen(prev => !prev)}
-                  aria-label={c.moreToolsTitle}
-                  title={c.moreToolsTitle}
-                  className={`h-9 w-9 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 active:scale-95 border shadow-xs cursor-pointer ${
-                    isMoreMenuOpen
-                      ? 'bg-primary text-white border-primary shadow-primary/20'
-                      : 'bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200/90 dark:border-slate-700/80'
-                  }`}
-                >
-                  <MoreHorizontal className="w-4 h-4 sm:w-5 sm:h-5" />
-                </button>
+  const moreToolsTrigger = (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setIsMoreMenuOpen(prev => !prev)}
+        aria-label={c.moreToolsTitle}
+        title={c.moreToolsTitle}
+        className={`w-9 h-9 rounded-2xl flex items-center justify-center transition-all duration-200 active:scale-95 border cursor-pointer ${
+          isMoreMenuOpen
+            ? 'bg-primary text-white border-primary shadow-md shadow-primary/25'
+            : 'ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200'
+        }`}
+      >
+        <MoreHorizontal className="w-4.5 h-4.5" />
+      </button>
 
-                {isMoreMenuOpen && (
-                  <>
-                    <div 
-                      className="fixed inset-0 z-40" 
-                      onClick={() => setIsMoreMenuOpen(false)} 
-                    />
-                    <div className="absolute end-0 top-full mt-2 w-56 rounded-2xl bg-white dark:bg-slate-900 shadow-xl border border-slate-200/90 dark:border-slate-800 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMoreMenuOpen(false);
-                          setIsQuickAttendanceOpen(true);
-                        }}
-                        className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950/40 hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-2.5 transition-colors cursor-pointer text-start"
-                      >
-                        <CalendarCheck className="w-4 h-4 text-sky-500 shrink-0" />
-                        <span>{c.quickMonthlyLogging}</span>
-                      </button>
+      {isMoreMenuOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setIsMoreMenuOpen(false)}
+          />
+          <div className="absolute end-0 top-full mt-2 w-56 rounded-2xl ks-glass-shell py-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreMenuOpen(false);
+                setIsQuickAttendanceOpen(true);
+              }}
+              className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-white/60 dark:hover:bg-white/10 hover:text-sky-600 dark:hover:text-sky-400 flex items-center gap-2.5 transition-colors cursor-pointer text-start"
+            >
+              <CalendarCheck className="w-4 h-4 text-sky-500 shrink-0" />
+              <span>{c.quickMonthlyLogging}</span>
+            </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMoreMenuOpen(false);
-                          window.dispatchEvent(
-                            new CustomEvent('karsync-open-subsidiary-ledger', {
-                              detail: {
-                                id: worker.id,
-                                name: worker.name,
-                                type: 'worker',
-                                role: worker.role || c.defaultWorkerRole
-                              }
-                            })
-                          );
-                        }}
-                        className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-600 dark:hover:text-purple-400 flex items-center gap-2.5 transition-colors cursor-pointer text-start"
-                      >
-                        <FileSpreadsheet className="w-4 h-4 text-purple-500 shrink-0" />
-                        <span>{c.viewLedger}</span>
-                      </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreMenuOpen(false);
+                window.dispatchEvent(
+                  new CustomEvent('karsync-open-subsidiary-ledger', {
+                    detail: {
+                      id: worker.id,
+                      name: worker.name,
+                      type: 'worker',
+                      role: worker.role || c.defaultWorkerRole
+                    }
+                  })
+                );
+              }}
+              className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-white/60 dark:hover:bg-white/10 hover:text-purple-600 dark:hover:text-purple-400 flex items-center gap-2.5 transition-colors cursor-pointer text-start"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-purple-500 shrink-0" />
+              <span>{c.viewLedger}</span>
+            </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMoreMenuOpen(false);
-                          handleOpenQRModal();
-                        }}
-                        className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-600 dark:hover:text-amber-400 flex items-center gap-2.5 transition-colors cursor-pointer text-start"
-                      >
-                        <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-                        <span>{c.workerLoginLinkAndQR}</span>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Close Button */}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={c.closeEsc}
-                title={c.closeEsc}
-                className="h-9 w-9 sm:h-11 sm:w-11 rounded-xl sm:rounded-2xl bg-slate-100/90 dark:bg-slate-800/90 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center justify-center transition-all duration-150 active:scale-95 border border-slate-200/90 dark:border-slate-700/80 shadow-xs shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4 sm:w-5 sm:h-5" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMoreMenuOpen(false);
+                handleOpenQRModal();
+              }}
+              className="w-full px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-white/60 dark:hover:bg-white/10 hover:text-amber-600 dark:hover:text-amber-400 flex items-center gap-2.5 transition-colors cursor-pointer text-start"
+            >
+              <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>{c.workerLoginLinkAndQR}</span>
+            </button>
           </div>
-        </div>
-      </header>
+        </>
+      )}
+    </div>
+  );
 
-      {/* Main Continuous Scroll Area (Hero + Banners + Content) */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar">
+  const profileFooter = (
+    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4">
+      <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-5">
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 font-medium">{c.workerAccountBalance}</span>
+          <span className={`text-sm sm:text-lg font-black font-mono tracking-tight ${
+            stats.netBalanceDue >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+          }`} dir="ltr">
+            {formatCurrency(stats.netBalanceDue, currency, language)}
+          </span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+            stats.netBalanceDue >= 0
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/30'
+              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-400/30'
+          }`}>
+            {stats.netBalanceDue >= 0 ? c.creditor : c.debtor}
+          </span>
+        </div>
+
+        <div className="h-5 w-px bg-slate-300/60 dark:bg-white/10 hidden md:block" />
+
+        <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <span>{c.workerIdLabel}</span>
+          <span className="font-mono text-slate-800 dark:text-slate-200 px-1.5 py-0.5 rounded ks-glass-subpanel text-[11px]">
+            {worker?.personnelCode || worker?.code || worker?.id?.slice(0, 12)}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          onClick={() => setIsAdvanceModalOpen(true)}
+          className="h-10 px-2 sm:px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-400/30 text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+        >
+          <DollarSign className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span>{c.addAdvanceBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsSettlementModalOpen(true)}
+          className="h-10 px-2 sm:px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-bold shadow-md shadow-sky-500/25 transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+        >
+          <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+          <span>{language === 'fa' ? 'تسویه‌حساب' : c.settleAccountBtn}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="h-10 px-2 sm:px-4 rounded-2xl ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+        >
+          <span>{c.closeBtn}</span>
+          <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] bg-slate-500/15 text-slate-600 dark:text-slate-300 rounded font-mono">
+            ESC
+          </kbd>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <LiquidGlassModal
+        isOpen={isOpen}
+        onClose={onClose}
+        dir={direction}
+        size="2xl"
+        accent="sky"
+        zIndexClass="z-[120]"
+        customIcon={workerAvatar}
+        title={worker?.name || '...'}
+        badge={workerBadges}
+        subtitle={workerSubtitle}
+        headerExtra={moreToolsTrigger}
+        footer={profileFooter}
+        closeLabel={c.closeEsc}
+        closeOnEscape={!hasSubModal}
+        closeOnBackdrop={!hasSubModal}
+        shellClassName="h-[92dvh] sm:h-[90dvh]"
+        bodyClassName="custom-scrollbar select-none"
+      >
         {/* Suspicious Settled Logs Warning */}
         {fin?.suspiciousSettledLogs?.length > 0 && (
           <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-300 dark:border-amber-800">
@@ -1043,7 +1067,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
 
         {/* Hero Card (Inside Scrollable Container) */}
         <div className="no-print px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4">
-          <div className="max-w-7xl mx-auto w-full relative overflow-hidden rounded-3xl p-4 sm:p-6 backdrop-blur-2xl bg-gradient-to-br from-slate-900/95 via-slate-900 to-slate-950 text-white border border-white/10 shadow-2xl">
+          <div className="max-w-7xl mx-auto w-full relative overflow-hidden rounded-3xl p-4 sm:p-6 bg-gradient-to-br from-slate-900/95 via-slate-900 to-slate-950 text-white border border-white/10 shadow-2xl">
             {/* Background ambient glow */}
             <div className="absolute top-0 right-1/4 w-80 h-80 bg-sky-500/15 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-10 right-0 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -1077,7 +1101,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
               </div>
 
               {/* Right: 3 KPI Cards */}
-              <div className="lg:col-span-5 grid grid-cols-3 gap-2 sm:gap-2.5 bg-white/5 p-2.5 sm:p-3.5 rounded-2xl border border-white/10 backdrop-blur-md">
+              <div className="lg:col-span-5 grid grid-cols-3 gap-2 sm:gap-2.5 bg-white/5 p-2.5 sm:p-3.5 rounded-2xl border border-white/10 ">
                 {/* Current Work Gross */}
                 <div className="p-2 sm:p-2.5 rounded-xl bg-white/5 border border-white/5 flex flex-col justify-between">
                   <span className="text-[10px] sm:text-xs text-slate-400 block font-medium leading-tight">{c.currentWorkGross}</span>
@@ -1129,7 +1153,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
             <div className="lg:col-span-5 space-y-4">
               
               {/* UI element */}
-              <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+              <div className="p-5 ks-glass-card space-y-3.5">
                 <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                   <h3 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-2">
                     <Briefcase className="w-4 h-4 text-emerald-500" />
@@ -1218,7 +1242,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
               </div>
 
               {/* UI element */}
-              <div className="p-5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+              <div className="p-5 ks-glass-card space-y-3.5">
                 <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                   <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-2">
                     <TrendingUp className="w-4 h-4 text-sky-500" />
@@ -1300,7 +1324,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
 
               {/* UI element */}
               {worker?.notes && (
-                <div className="p-4 rounded-3xl bg-amber-50/70 dark:bg-amber-950/30 backdrop-blur-md border border-amber-200/70 dark:border-amber-900/40 shadow-xs space-y-1">
+                <div className="p-4 rounded-3xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/40 shadow-xs space-y-1">
                   <h4 className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                     <FileText className="w-3.5 h-3.5" />
                     <span>{c.workerNotes}</span>
@@ -1313,7 +1337,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
 
               {/* Active Staff Loans Card (Apple Liquid Glass) */}
               {loanMetrics.activeCount > 0 && (
-                <div className="p-5 rounded-3xl bg-gradient-to-br from-blue-50/80 to-indigo-50/80 dark:from-blue-950/30 dark:to-indigo-950/30 backdrop-blur-md border border-blue-200/80 dark:border-blue-900/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+                <div className="p-5 rounded-3xl bg-gradient-to-br from-blue-50/80 to-indigo-50/80 dark:from-blue-950/30 dark:to-indigo-950/30 border border-blue-200/80 dark:border-blue-900/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
                   <div className="flex items-center justify-between pb-2.5 border-b border-blue-200/60 dark:border-blue-900/40">
                     <h4 className="text-xs font-black text-blue-900 dark:text-blue-200 flex items-center gap-2">
                       <CreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400" />
@@ -1382,7 +1406,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
             <div className="lg:col-span-7 space-y-3.5">
               
               {/* UI element */}
-              <div className="p-3 sm:px-4 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="p-3 sm:px-4 ks-glass-card flex flex-wrap items-center justify-between gap-2.5">
                 {/* UI element */}
                 <div className="flex items-center gap-1 bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 overflow-x-auto custom-scrollbar">
                   {[
@@ -1446,7 +1470,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
 
               {/* UI element */}
               {combinedActivityEvents.length === 0 ? (
-                <div className="py-16 text-center rounded-3xl bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-xs">
+                <div className="py-16 text-center rounded-3xl bg-white/70 dark:bg-slate-900/70 border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-xs">
                   <Clock className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
                   <h4 className="text-sm font-black text-slate-700 dark:text-slate-300 mb-1">{c.noRecordsInFilter}</h4>
                   <p className="text-xs text-slate-400">{c.canLogNewActivityTip}</p>
@@ -1466,7 +1490,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                             ? 'bg-purple-50/40 dark:bg-purple-950/20 border-purple-200/80 dark:border-purple-800/60'
                             : ev.isSettled
                             ? 'bg-emerald-50/30 dark:bg-emerald-950/15 border-emerald-200/60 dark:border-emerald-800/40'
-                            : 'bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-white/60 dark:border-slate-800/80'
+                            : 'bg-white/80 dark:bg-slate-900/80 border-white/60 dark:border-slate-800/80'
                         }`}
                       >
                         {/* UI element */}
@@ -1584,75 +1608,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
           </div>
 
         </div>
-      </div>
-
-      {/* Responsive Footer */}
-      <div className="no-print fixed bottom-0 start-0 end-0 z-30 p-2.5 sm:p-3 sm:px-6 lg:px-8 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-8px_30px_rgb(0,0,0,0.06)] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4">
-        {/* Row 1 on mobile, left side on desktop: Balance & Personnel Details */}
-        <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-6">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">{c.workerAccountBalance}</span>
-            <span className={`text-sm sm:text-lg font-black font-mono tracking-tight ${
-              stats.netBalanceDue >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-            }`} dir="ltr">
-              {formatCurrency(stats.netBalanceDue, currency, language)}
-            </span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-              stats.netBalanceDue >= 0
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-            }`}>
-              {stats.netBalanceDue >= 0 ? c.creditor : c.debtor}
-            </span>
-          </div>
-
-          <div className="h-5 w-px bg-slate-200 dark:bg-slate-800 hidden md:block" />
-
-          <div className="hidden md:flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-            <span>{c.workerIdLabel}</span>
-            <span className="font-mono text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">
-              {worker?.personnelCode || worker?.code || worker?.id?.slice(0, 12)}
-            </span>
-          </div>
-        </div>
-
-        {/* Row 2 on mobile, right side on desktop: Action Buttons */}
-        <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2">
-          {/* Add Advance Button */}
-          <button
-            type="button"
-            onClick={() => setIsAdvanceModalOpen(true)}
-            className="h-10 px-2 sm:px-4 rounded-xl sm:rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer shadow-xs whitespace-nowrap"
-          >
-            <DollarSign className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>{c.addAdvanceBtn}</span>
-          </button>
-
-          {/* Settle Account Button */}
-          <button
-            type="button"
-            onClick={() => setIsSettlementModalOpen(true)}
-            className="h-10 px-2 sm:px-4 rounded-xl sm:rounded-2xl bg-primary text-white hover:bg-primary/90 text-xs font-bold shadow-md shadow-primary/20 transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-            <span>{language === 'fa' ? 'تسویه‌حساب' : c.settleAccountBtn}</span>
-          </button>
-
-          <div className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block" />
-
-          {/* Close Button */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 px-2 sm:px-4 rounded-xl sm:rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <span>{c.closeBtn}</span>
-            <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded font-mono">
-              ESC
-            </kbd>
-          </button>
-        </div>
-      </div>
+      </LiquidGlassModal>
 
       {/* Sub-Modal: Edit Record Modal */}
       {editingLog && (
@@ -1700,50 +1656,57 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
       )}
 
       {/* Personal access link / QR Code Modal */}
-      {isQRModalOpen && (
-        <div className="fixed inset-0 z-[200] bg-slate-900/80 flex items-center justify-center p-4">
-          <div className="bg-slate-50 dark:bg-slate-900 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
-            <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="font-bold text-slate-800 dark:text-white text-base">{c.workerPortalTitle}</h3>
-              <button 
+      {isQRModalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          dir={direction}
+          className="fixed inset-0 z-[200] ks-glass-backdrop flex items-center justify-center p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setIsQRModalOpen(false); }}
+        >
+          <div className="ks-glass-shell rounded-[28px] w-full max-w-sm overflow-hidden animate-in zoom-in-95 fade-in duration-150">
+            <div className="flex items-center justify-between p-4 ks-glass-header">
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">{c.workerPortalTitle}</h3>
+              <button
+                type="button"
                 onClick={() => setIsQRModalOpen(false)}
-                className="text-slate-500 hover:text-slate-800 dark:hover:text-white p-1"
+                className="ks-glass-close-btn w-8 h-8"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            
+
             <div className="p-6 flex flex-col items-center text-center">
-              <p className="text-sm text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
+              <p className="text-sm text-slate-600 dark:text-slate-300 mb-5 leading-relaxed">
                 {c.workerPortalDesc(worker?.name || '')}
               </p>
 
               {qrUrl ? (
                 <>
-                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 inline-block">
+                  <div className="bg-white p-4 rounded-2xl shadow-sm border border-white/80 inline-block">
                     <QRCodeSVG value={qrUrl} size={180} level="M" includeMargin={false} />
                   </div>
 
-                  <p className="mt-4 text-[11px] leading-relaxed text-amber-600 dark:text-amber-400">
+                  <p className="mt-4 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
                     {c.workerPortalWarning}
                   </p>
 
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
                       navigator.clipboard.writeText(qrUrl);
                       alert(c.linkCopiedAlert);
                     }}
-                    className="mt-4 w-full py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-xl font-bold text-sm transition-colors"
+                    className="mt-4 w-full py-2.5 bg-sky-500 hover:bg-sky-600 text-white rounded-2xl font-bold text-sm transition-colors cursor-pointer"
                   >
                     {c.copyLinkBtn}
                   </button>
 
                   {typeof navigator !== 'undefined' && navigator.share && (
                     <button
+                      type="button"
                       onClick={() => {
                         navigator.share({ title: c.shareTitle, url: qrUrl }).catch(() => {});
                       }}
-                      className="mt-2 w-full py-2.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl font-bold text-sm transition-colors"
+                      className="mt-2 w-full py-2.5 ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-800 dark:text-slate-100 rounded-2xl font-bold text-sm transition-colors cursor-pointer"
                     >
                       {c.shareBtn}
                     </button>
@@ -1757,38 +1720,38 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                     </p>
                   )}
                   <button
+                    type="button"
                     onClick={handleCreateLink}
                     disabled={qrBusy}
-                    className="w-full py-2.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white rounded-xl font-bold text-sm transition-colors"
+                    className="w-full py-2.5 bg-sky-500 hover:bg-sky-600 disabled:opacity-60 text-white rounded-2xl font-bold text-sm transition-colors cursor-pointer"
                   >
                     {qrBusy ? c.pleaseWait : c.generateLinkBtn}
                   </button>
-                  <p className="mt-2 text-[11px] text-slate-400 leading-relaxed">
+                  <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                     {c.generateLinkWarning}
                   </p>
                 </>
               )}
 
               {qrError && (
-                <p className="mt-3 text-xs text-red-600 dark:text-red-400 leading-relaxed">{qrError}</p>
+                <p className="mt-3 text-xs text-rose-600 dark:text-rose-400 leading-relaxed">{qrError}</p>
               )}
 
               <button
+                type="button"
                 onClick={handleRevokeLink}
                 disabled={qrBusy}
-                className="mt-5 text-xs font-bold text-red-500 hover:text-red-600 disabled:opacity-60"
+                className="mt-5 text-xs font-bold text-rose-600 hover:text-rose-700 dark:text-rose-400 disabled:opacity-60 cursor-pointer"
               >
                 {c.revokeAccessBtn}
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
-
-    </div>
+    </>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
 export default WorkerProfileModal;
