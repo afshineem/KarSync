@@ -260,7 +260,8 @@ function AppContent() {
 
   const handleOpenLoggingModal = (dateStr) => {
     if (!hasPermission('attendance.write')) return;
-    setLoggingModalDate(dateStr || null);
+    const safeDate = typeof dateStr === 'string' && dateStr.trim() ? dateStr : null;
+    setLoggingModalDate(safeDate);
     setIsLoggingModalOpen(true);
   };
 

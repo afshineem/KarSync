@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generatePaymentId, generateLoanId, DEFAULT_PROJECT_ID } from '../db/db';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -760,79 +761,111 @@ export function AdvancePaymentModal({
     }
   };
 
-  const modalContent = (
-    <div 
-      dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[100] bg-slate-900/60 flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden text-slate-900 dark:text-white select-none"
-    >
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className={`fixed top-5 left-1/2 -translate-x-1/2 z-[260] px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-bold animate-in fade-in slide-in-from-top-4 duration-200 ${
+  const modalFooter = (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Summary Pill on Start Side */}
+      <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 px-3.5 py-1.5 ks-glass-subpanel">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            {c.finalAdvanceAmountLabel}
+          </span>
+          <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white font-mono tracking-tight">
+            {amount ? Number(amount).toLocaleString() : c.zeroAmount}
+          </span>
+          <span className="text-xs font-black text-amber-600 dark:text-amber-400">
+            {getCurrencySymbol(currency, language)}
+          </span>
+        </div>
+
+        {selectedWorker && (
+          <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30 backdrop-blur-md">
+            <User className="w-3.5 h-3.5 text-amber-500" />
+            <span>{c.recipientPrefix} {selectedWorker.name}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex items-center justify-end gap-2.5">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-5 py-2.5 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          {c.cancelEsc}
+        </button>
+
+        <button
+          type="submit"
+          form="advance-form"
+          disabled={isSubmitting || !amount}
+          className={`px-7 py-2.5 rounded-2xl text-xs font-black transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-lg ${
+            currentOverdraft && !currentOverdraft.hasSufficientFunds && currentOverdraft.effectivePolicy === 'never_allow'
+              ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/25'
+              : paymentType === 'bonus'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-purple-600/30'
+              : paymentType === 'loan'
+              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-600/30'
+              : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/30'
+          }`}
+        >
+          {isSubmitting ? (
+            <>
+              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              <span>{c.submitting}</span>
+            </>
+          ) : currentOverdraft && !currentOverdraft.hasSufficientFunds && currentOverdraft.effectivePolicy === 'never_allow' ? (
+            <>
+              <Ban className="w-4 h-4" />
+              <span>{c.insufficientFundsBlocked}</span>
+            </>
+          ) : (
+            <>
+              {paymentType === 'bonus' ? (
+                <Gift className="w-4 h-4" />
+              ) : paymentType === 'loan' ? (
+                <Calculator className="w-4 h-4" />
+              ) : (
+                <Coins className="w-4 h-4" />
+              )}
+              <span>{paymentType === 'bonus' ? c.submitBonus : paymentType === 'loan' ? c.submitLoan : c.submitAdvance}</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {toastMessage && typeof document !== 'undefined' && createPortal(
+        <div className={`fixed top-5 left-1/2 -translate-x-1/2 z-[260] px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-sm font-bold animate-in fade-in slide-in-from-top-2 duration-200 ${
           toastMessage.type === 'warning'
             ? 'bg-amber-600 text-white shadow-amber-600/30'
             : 'bg-emerald-600 text-white shadow-emerald-600/30'
         }`}>
           {toastMessage.type === 'warning' ? <AlertTriangle className="w-5 h-5 shrink-0" /> : <CheckCircle2 className="w-5 h-5 shrink-0" />}
           <span>{toastMessage.text}</span>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* Header */}
-      <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 shrink-0 shadow-xs z-20">
-        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-md shrink-0 transition-all duration-300 ${
-              paymentType === "bonus"
-                ? "bg-gradient-to-tr from-purple-600 to-indigo-600 text-white shadow-purple-500/25"
-                : paymentType === "loan"
-                ? "bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-blue-500/25"
-                : "bg-gradient-to-tr from-amber-500 to-amber-600 text-white shadow-amber-500/25"
-            }`}>
-              {paymentType === "bonus" ? (
-                <Gift className="w-5 h-5 stroke-[2.2]" />
-              ) : paymentType === "loan" ? (
-                <Calculator className="w-5 h-5 stroke-[2.2]" />
-              ) : (
-                <Banknote className="w-5 h-5 stroke-[2.2]" />
-              )}
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                  {paymentType === "bonus" ? c.bonusModalTitle : paymentType === "loan" ? c.loanModalTitle : c.advanceModalTitle}
-                </h2>
-                <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border shadow-2xs transition-colors duration-300 ${
-                  paymentType === "bonus"
-                    ? "bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border-purple-200/80 dark:border-purple-900/60"
-                    : paymentType === "loan"
-                    ? "bg-blue-50 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border-blue-200/80 dark:border-blue-900/60"
-                    : "bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border-amber-200/80 dark:border-amber-900/60"
-                }`}>
-                  {currentProject?.name || c.workshopProject}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 font-medium mt-0.5">
-                {paymentType === "bonus" ? c.bonusModalSubtitle : paymentType === "loan" ? c.loanModalSubtitle : c.advanceModalSubtitle}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95 cursor-pointer"
-            title={c.closeTooltip}
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Body - #f3f6f4 container with 12-Column Responsive Desktop Grid */}
-      <div className="flex-1 overflow-y-auto bg-[#f3f6f4] dark:bg-slate-950 p-4 sm:p-6 lg:p-8">
-        <div className="max-w-7xl mx-auto w-full">
-          
-          <form id="advance-form" onSubmit={handleSubmit} className="space-y-5">
+      <LiquidGlassModal
+        isOpen={isOpen}
+        onClose={onClose}
+        dir={direction}
+        size="xl"
+        accent={paymentType === 'bonus' ? 'purple' : paymentType === 'loan' ? 'blue' : 'amber'}
+        icon={paymentType === 'bonus' ? Gift : paymentType === 'loan' ? Calculator : Banknote}
+        title={paymentType === 'bonus' ? c.bonusModalTitle : paymentType === 'loan' ? c.loanModalTitle : c.advanceModalTitle}
+        badge={currentProject?.name || c.workshopProject}
+        subtitle={paymentType === 'bonus' ? c.bonusModalSubtitle : paymentType === 'loan' ? c.loanModalSubtitle : c.advanceModalSubtitle}
+        closeLabel={c.closeTooltip}
+        closeOnEscape={!overdraftPromptData}
+        footer={modalFooter}
+        bodyClassName="p-4 sm:p-6 select-none"
+      >
+        <form id="advance-form" onSubmit={handleSubmit} className="space-y-5">
             {feedback.message && (
               <div className={`p-4 rounded-3xl text-xs sm:text-sm font-bold flex items-center gap-2.5 shadow-sm border ${
                 feedback.type === 'error'
@@ -845,7 +878,7 @@ export function AdvancePaymentModal({
             )}
 
             {/* [APP_THEME_BUTTON] Mode Switcher: Advance vs Bonus vs Loan */}
-            <div className="p-2 sm:p-2.5 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
+            <div className="p-2 sm:p-2.5 ks-glass-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_8px_30px_rgb(0,0,0,0.04)]">
               <div className="flex items-center gap-2 px-1">
                 <span className="text-xs font-black text-slate-700 dark:text-slate-300">
                   {c.paymentTypeLabel}
@@ -920,7 +953,7 @@ export function AdvancePaymentModal({
               <div className="lg:col-span-7 space-y-5">
                 
                 {/* Card 1: Worker Selection & Realtime Context (Apple Liquid Glass) */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
@@ -949,7 +982,7 @@ export function AdvancePaymentModal({
                           value={workerId}
                           onChange={(e) => setWorkerId(e.target.value)}
                           required
-                          className="w-full px-4 py-3 text-xs sm:text-sm font-bold bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white cursor-pointer shadow-xs transition-all"
+                          className="w-full px-4 py-3 text-xs sm:text-sm font-bold bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white cursor-pointer shadow-xs transition-all"
                         >
                           {workers.map((w) => (
                             <option key={w.id} value={String(w.id)}>
@@ -1060,7 +1093,7 @@ export function AdvancePaymentModal({
                 </div>
 
                 {/* Card 2: Advance Payment Amount & Apple Glass Quick Presets */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                     <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
                       <Coins className="w-4 h-4" />
@@ -1200,7 +1233,7 @@ export function AdvancePaymentModal({
                             max="60"
                             value={loanDurationMonths}
                             onChange={(e) => setLoanDurationMonths(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                            className="w-full px-2.5 py-1.5 text-xs font-bold text-center bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-white font-mono"
+                            className="w-full px-2.5 py-1.5 text-xs font-bold text-center bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                       </div>
@@ -1257,7 +1290,7 @@ export function AdvancePaymentModal({
                             placeholder={c.interestPercentPlaceholder}
                             value={loanInterestPercent}
                             onChange={(e) => setLoanInterestPercent(e.target.value)}
-                            className="w-full px-3.5 py-2 text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-900 dark:text-white"
+                            className="w-full px-3.5 py-2 text-xs font-bold bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-900 dark:text-white"
                           />
                           <div className="w-10 h-8 flex items-center justify-center bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-500">
                             %
@@ -1276,7 +1309,7 @@ export function AdvancePaymentModal({
                               const raw = e.target.value.replace(/,/g, '').replace(/[^0-9.]/g, '');
                               setLoanInterestAmount(raw);
                             }}
-                            className="w-full px-3.5 py-2 text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-900 dark:text-white"
+                            className="w-full px-3.5 py-2 text-xs font-bold bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-900 dark:text-white"
                           />
                         </div>
                       )}
@@ -1358,7 +1391,7 @@ export function AdvancePaymentModal({
               <div className="lg:col-span-5 space-y-5">
                 
                 {/* Card 3: Payment Account & Segment Switcher */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
@@ -1459,7 +1492,7 @@ export function AdvancePaymentModal({
                         id="advance-account-select"
                         value={effectiveAccountId}
                         onChange={(e) => setSelectedAccountId(e.target.value)}
-                        className="w-full px-3.5 py-3 text-xs bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white cursor-pointer font-bold shadow-xs transition-all"
+                        className="w-full px-3.5 py-3 text-xs bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white cursor-pointer font-bold shadow-xs transition-all"
                       >
                         {filteredFinancialAccounts.map((acc) => {
                           const b = accountBalances?.get(String(acc.id))?.currentBalance ?? (Number(acc.initialBalance) || 0);
@@ -1509,7 +1542,7 @@ export function AdvancePaymentModal({
                 </div>
 
                 {/* Card 4: Reference Number & Notes */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                     <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
                       <FileText className="w-4 h-4" />
@@ -1530,7 +1563,7 @@ export function AdvancePaymentModal({
                         value={referenceNumber}
                         onChange={(e) => setReferenceNumber(e.target.value)}
                         placeholder={c.refPlaceholder}
-                        className="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white shadow-xs"
+                        className="w-full px-3.5 py-2.5 text-xs font-medium bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white shadow-xs"
                       />
                     </div>
 
@@ -1544,7 +1577,7 @@ export function AdvancePaymentModal({
                         value={bankDocumentNumber}
                         onChange={(e) => setBankDocumentNumber(e.target.value)}
                         placeholder="اختیاری (مثال: ADV-4091)"
-                        className="w-full px-3.5 py-2.5 text-xs font-mono font-medium bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white shadow-xs"
+                        className="w-full px-3.5 py-2.5 text-xs font-mono font-medium bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white shadow-xs"
                       />
                     </div>
 
@@ -1558,7 +1591,7 @@ export function AdvancePaymentModal({
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder={c.notesPlaceholder}
-                        className="w-full px-3.5 py-2.5 text-xs font-medium bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white resize-none shadow-xs leading-relaxed"
+                        className="w-full px-3.5 py-2.5 text-xs font-medium bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 text-slate-900 dark:text-white resize-none shadow-xs leading-relaxed"
                       />
                     </div>
                   </div>
@@ -1568,87 +1601,7 @@ export function AdvancePaymentModal({
 
             </div>
           </form>
-
-        </div>
-      </div>
-
-      {/* Sticky Bottom Actions Bar (Apple Liquid Glass Dock) */}
-      <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 sm:px-8 py-3.5 shrink-0 shadow-lg z-20">
-        <div className="max-w-7xl mx-auto w-full flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          
-          {/* Summary Pill on Start Side */}
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xs">
-              <span className="text-[11px] font-bold text-slate-400">
-                {c.finalAdvanceAmountLabel}
-              </span>
-              <span className="text-sm sm:text-base font-black text-slate-900 dark:text-white font-mono tracking-tight">
-                {amount ? Number(amount).toLocaleString() : c.zeroAmount}
-              </span>
-              <span className="text-xs font-black text-amber-600 dark:text-amber-400">
-                {getCurrencySymbol(currency, language)}
-              </span>
-            </div>
-
-            {selectedWorker && (
-              <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl text-[11px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
-                <User className="w-3.5 h-3.5 text-amber-500" />
-                <span>{c.recipientPrefix} {selectedWorker.name}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-2xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            >
-              {c.cancelEsc}
-            </button>
-
-            <button
-              type="submit"
-              form="advance-form"
-              disabled={isSubmitting || !amount}
-              className={`px-7 py-2.5 rounded-2xl text-xs font-black transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md ${
-                currentOverdraft && !currentOverdraft.hasSufficientFunds && currentOverdraft.effectivePolicy === 'never_allow'
-                  ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/25'
-                  : paymentType === 'bonus'
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-purple-600/25'
-                  : paymentType === 'loan'
-                  ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-blue-600/25'
-                  : 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white shadow-amber-500/25'
-              }`}
-            >
-              {isSubmitting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>{c.submitting}</span>
-                </>
-              ) : currentOverdraft && !currentOverdraft.hasSufficientFunds && currentOverdraft.effectivePolicy === 'never_allow' ? (
-                <>
-                  <Ban className="w-4 h-4" />
-                  <span>{c.insufficientFundsBlocked}</span>
-                </>
-              ) : (
-                <>
-                  {paymentType === 'bonus' ? (
-                    <Gift className="w-4 h-4" />
-                  ) : paymentType === 'loan' ? (
-                    <Calculator className="w-4 h-4" />
-                  ) : (
-                    <Coins className="w-4 h-4" />
-                  )}
-                  <span>{paymentType === 'bonus' ? c.submitBonus : paymentType === 'loan' ? c.submitLoan : c.submitAdvance}</span>
-                </>
-              )}
-            </button>
-          </div>
-
-        </div>
-      </div>
+      </LiquidGlassModal>
 
       {/* Overdraft confirmation modal */}
       {overdraftPromptData && (
@@ -1664,8 +1617,6 @@ export function AdvancePaymentModal({
           isBlocked={Boolean(overdraftPromptData.isBlocked)}
         />
       )}
-    </div>
+    </>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { useProject } from '../context/ProjectContext';
@@ -781,68 +781,93 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
     }
   };
 
-  const modalContent = (
-    <div
-      dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !mt-0 z-[110] bg-slate-900/60 flex flex-col w-screen h-[100dvh] max-h-[100dvh] overflow-hidden text-slate-900 dark:text-white select-none animate-in fade-in duration-200"
-      role="dialog"
-      aria-modal="true"
-    >
-      {/* ───────────────────────────────────────────────────────────── */}
-      {/* 1. Header: Apple Liquid Glass Identity Banner                */}
-      {/* ───────────────────────────────────────────────────────────── */}
-      <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 shrink-0 shadow-xs z-20">
-        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-sky-500/25 shrink-0">
-              {workerToEdit ? (
-                <UserCheck className="w-5.5 h-5.5 stroke-[2.2]" />
-              ) : (
-                <UserPlus className="w-5.5 h-5.5 stroke-[2.2]" />
-              )}
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
-                  {workerToEdit ? txt.editTitle : txt.createTitle}
-                </h2>
-                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 border border-sky-200/60 dark:border-sky-800/60">
-                  {currentProject?.name || txt.projectFallback}
-                </span>
-                {workerToEdit && (
-                  <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
-                    formData.isActive ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/60' : 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200/60'
-                  }`}>
-                    {formData.isActive ? txt.badgeActiveStatus : txt.badgeInactiveStatus}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 truncate">
-                {txt.subtitle}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-2xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95 cursor-pointer shrink-0"
-            title={txt.closeEsc}
-            aria-label={txt.close}
-          >
-            <X className="w-5 h-5" />
-          </button>
+  const modalFooter = (
+    <div className="flex items-center justify-between gap-3">
+      {/* خلاصه انتخابی */}
+      <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+        <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 ks-glass-subpanel">
+          <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.selectedWorker}</span>
+          <span className="text-xs font-black text-slate-900 dark:text-white truncate max-w-xs">
+            {formData.name.trim() || txt.defining}
+          </span>
         </div>
-      </header>
 
-      {/* ───────────────────────────────────────────────────────────── */}
-      {/* 2. Scrollable Body: Responsive 12-Column Layout               */}
-      {/* ───────────────────────────────────────────────────────────── */}
-      <main className="flex-1 overflow-y-auto bg-[#f3f6f4] dark:bg-slate-950 pb-28">
-        <div className="max-w-7xl mx-auto w-full p-4 sm:p-6 lg:p-8">
-          
-          <form id="add-worker-form" onSubmit={handleSubmit} className="space-y-5">
+        {formData.wageType !== 'contract' && numericDailyRate > 0 && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 ks-glass-subpanel text-xs">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden md:inline">{txt.dockWage}</span>
+            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400" dir="ltr">
+              {formatCurrency(numericDailyRate, effectiveCurrency, language)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* دکمه‌های اکشن */}
+      <div className="flex items-center gap-2.5 ms-auto shrink-0">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-4 sm:px-5 h-10 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          {txt.btnCancel}
+        </button>
+
+        <button
+          type="submit"
+          form="add-worker-form"
+          disabled={isSubmitting}
+          className="px-6 sm:px-7 h-10 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-black rounded-2xl shadow-lg shadow-sky-500/30 transition-all cursor-pointer active:scale-95 disabled:opacity-50 flex items-center gap-2"
+        >
+          {isSubmitting ? (
+            <>
+              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              <span>{txt.saving}</span>
+            </>
+          ) : (
+            <>
+              {workerToEdit ? <CheckCircle2 className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+              <span>
+                {workerToEdit ? txt.btnSaveEdit : txt.btnSaveCreate}
+              </span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <LiquidGlassModal
+      isOpen={isOpen}
+      onClose={onClose}
+      dir={direction}
+      size="xl"
+      accent="sky"
+      zIndexClass="z-[110]"
+      icon={workerToEdit ? UserCheck : UserPlus}
+      title={workerToEdit ? txt.editTitle : txt.createTitle}
+      badge={(
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/30 backdrop-blur-md">
+            {currentProject?.name || txt.projectFallback}
+          </span>
+          {workerToEdit && (
+            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border backdrop-blur-md ${
+              formData.isActive
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-400/30'
+                : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-400/30'
+            }`}>
+              {formData.isActive ? txt.badgeActiveStatus : txt.badgeInactiveStatus}
+            </span>
+          )}
+        </div>
+      )}
+      subtitle={txt.subtitle}
+      closeLabel={txt.closeEsc}
+      footer={modalFooter}
+      bodyClassName="p-4 sm:p-6 select-none"
+    >
+      <form id="add-worker-form" onSubmit={handleSubmit} className="space-y-5">
             {formError && (
               <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-bold flex items-center gap-3 shadow-xs animate-in fade-in">
                 <AlertCircle className="w-5 h-5 text-rose-500 shrink-0" />
@@ -858,7 +883,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
               <div className="lg:col-span-7 space-y-5">
 
                 {/* کارت ۱: اطلاعات هویتی و ارتباطی */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <User className="w-4.5 h-4.5 text-sky-500" />
                     <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
@@ -878,7 +903,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         placeholder={txt.phFullName}
-                        className="w-full px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
+                        className="w-full px-4 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
                       />
                     </div>
 
@@ -894,7 +919,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                           placeholder="0750 123 4567"
-                          className="w-full px-4 py-2.5 ps-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
+                          className="w-full px-4 py-2.5 ps-10 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold font-mono text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
                         />
                         <Phone className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
@@ -911,7 +936,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                       value={formData.role}
                       onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                       placeholder={txt.phRole}
-                      className="w-full px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
+                      className="w-full px-4 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
                     />
 
                     {/* چیپ‌های انتخاب سریع تخصص */}
@@ -936,7 +961,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
 
                   {/* وضعیت فعال بودن (در صورت ویرایش) */}
                   {workerToEdit && (
-                    <div className="pt-2 flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60">
+                    <div className="pt-2 flex items-center justify-between p-3 rounded-2xl bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10">
                       <div>
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
                           {txt.statusTitle}
@@ -961,7 +986,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                 </div>
 
                 {/* کارت دامنه فعالیت در پروژه‌ها (پرسنل ثابت شرکت در برابر مختص پروژه) */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800 flex-wrap gap-2">
                     <div className="flex items-center gap-2">
                       <Globe className="w-4.5 h-4.5 text-amber-500" />
@@ -1011,7 +1036,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                 </div>
 
                 {/* کارت ۲: شرایط مالی و سیستم دستمزد */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2">
                       <Coins className="w-4.5 h-4.5 text-amber-500" />
@@ -1096,7 +1121,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                             required
                             value={formData.monthlySalary}
                             onChange={(e) => setFormData({ ...formData, monthlySalary: e.target.value })}
-                            className="w-full px-4 py-2.5 ps-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
+                            className="w-full px-4 py-2.5 ps-10 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
                           />
                           <Coins className="w-4.5 h-4.5 text-sky-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
@@ -1136,7 +1161,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                               step="0.5"
                               value={formData.monthlyLeaveDays}
                               onChange={(e) => setFormData({ ...formData, monthlyLeaveDays: e.target.value })}
-                              className="w-full px-4 py-2.5 ps-9 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-none transition-all"
+                              className="w-full px-4 py-2.5 ps-9 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-none transition-all"
                             />
                             <CalendarCheck className="w-4 h-4 text-emerald-500 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <span className="absolute end-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold">
@@ -1153,7 +1178,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                           <select
                             value={formData.leavePolicy || 'accumulate'}
                             onChange={(e) => setFormData({ ...formData, leavePolicy: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
+                            className="w-full px-3.5 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
                           >
                             <option value="accumulate">{txt.policyAccumulate}</option>
                             <option value="encash">{txt.policyEncash}</option>
@@ -1178,7 +1203,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                               value={formData.bonusLeaveDays}
                               onChange={(e) => setFormData({ ...formData, bonusLeaveDays: e.target.value })}
                               placeholder="0"
-                              className="w-full px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500 focus:outline-none transition-all"
+                              className="w-full px-4 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-purple-500/30 focus:border-purple-500 focus:outline-none transition-all"
                             />
                             <span className="absolute end-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold">
                               {txt.bonusDaysUnit}
@@ -1194,7 +1219,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                           <select
                             value={String(formData.fridayRateMultiplier ?? '2.0')}
                             onChange={(e) => setFormData({ ...formData, fridayRateMultiplier: e.target.value })}
-                            className="w-full px-3.5 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-none cursor-pointer transition-all"
+                            className="w-full px-3.5 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-none cursor-pointer transition-all"
                           >
                             <option value="2.0">{txt.fridayMultDouble}</option>
                             <option value="1.5">{txt.fridayMultOneHalf}</option>
@@ -1229,7 +1254,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                             required
                             value={formData.overtimeHourlyRate}
                             onChange={(e) => setFormData({ ...formData, overtimeHourlyRate: e.target.value })}
-                            className="w-full px-4 py-2.5 ps-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
+                            className="w-full px-4 py-2.5 ps-10 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
                           />
                           <Clock className="w-4.5 h-4.5 text-sky-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
@@ -1256,7 +1281,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                             required
                             value={formData.dailyRate}
                             onChange={(e) => setFormData({ ...formData, dailyRate: e.target.value })}
-                            className="w-full px-4 py-2.5 ps-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-none transition-all"
+                            className="w-full px-4 py-2.5 ps-10 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 focus:outline-none transition-all"
                           />
                           <Coins className="w-4.5 h-4.5 text-amber-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
@@ -1306,7 +1331,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                             required
                             value={formData.overtimeHourlyRate}
                             onChange={(e) => setFormData({ ...formData, overtimeHourlyRate: e.target.value })}
-                            className="w-full px-4 py-2.5 ps-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
+                            className="w-full px-4 py-2.5 ps-10 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-sm sm:text-base font-black font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none transition-all"
                           />
                           <Clock className="w-4.5 h-4.5 text-sky-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
@@ -1316,7 +1341,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                 </div>
 
                 {/* کارت ۳: گروه کاری و بخش پیش‌فرض پروژه */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <Briefcase className="w-4.5 h-4.5 text-indigo-500" />
                     <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
@@ -1333,7 +1358,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                       <select
                         value={formData.groupId || ''}
                         onChange={(e) => setFormData({ ...formData, groupId: e.target.value })}
-                        className="w-full px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
+                        className="w-full px-4 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 focus:outline-none cursor-pointer transition-all"
                       >
                         <option value="">{txt.optNoGroup}</option>
                         {groups.map((g) => (
@@ -1344,7 +1369,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
 
                     {/* کارگر موقت اکیپ */}
                     <div className="sm:col-span-2 pt-1 pb-1">
-                      <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-all">
+                      <label className="flex items-start gap-3 p-3.5 rounded-2xl bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 cursor-pointer hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-all">
                         <input
                           type="checkbox"
                           checked={Boolean(formData.isTemporary)}
@@ -1407,7 +1432,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                       <select
                         value={formData.defaultSectionId || ''}
                         onChange={(e) => setFormData({ ...formData, defaultSectionId: e.target.value })}
-                        className="w-full px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none cursor-pointer transition-all"
+                        className="w-full px-4 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500 focus:outline-none cursor-pointer transition-all"
                       >
                         <option value="">{txt.optNoSection}</option>
                         {projectSections.map((sec) => (
@@ -1419,7 +1444,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                 </div>
 
                 {/* کارت ۴: دسترسی اختصاصی پورتال پرسنل */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-4">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
                     <div className="flex items-center gap-2">
                       <Key className="w-4.5 h-4.5 text-emerald-500" />
@@ -1441,7 +1466,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                         value={formData.username || ''}
                         onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                         placeholder={txt.phUsername}
-                        className="w-full px-4 py-2.5 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-none transition-all font-mono"
+                        className="w-full px-4 py-2.5 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-none transition-all font-mono"
                       />
                     </div>
 
@@ -1456,7 +1481,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                           value={formData.password || ''}
                           onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                           placeholder="••••••••"
-                          className="w-full px-4 py-2.5 pe-10 bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-none transition-all font-mono"
+                          className="w-full px-4 py-2.5 pe-10 bg-white/65 dark:bg-slate-950/55 focus:bg-white/90 dark:focus:bg-slate-900/80 border border-slate-200/75 dark:border-white/10 rounded-2xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:outline-none transition-all font-mono"
                         />
                         <button
                           type="button"
@@ -1532,7 +1557,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
                 </div>
 
                 {/* ۲. کارت پیش‌بینی و محاسبات مالی */}
-                <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border border-white/60 dark:border-slate-800/80 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3.5">
+                <div className="p-5 sm:p-6 ks-glass-card space-y-3.5">
                   <div className="flex items-center gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
                     <Calculator className="w-4.5 h-4.5 text-amber-500" />
                     <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
@@ -1610,68 +1635,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
 
             </div>
 
-          </form>
-
-        </div>
-      </main>
-
-      {/* ───────────────────────────────────────────────────────────── */}
-      {/* 3. Sticky Bottom Action Dock                                 */}
-      {/* ───────────────────────────────────────────────────────────── */}
-      <footer className="fixed bottom-0 start-0 end-0 z-30 p-3.5 sm:px-6 lg:px-8 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 shadow-[0_-8px_30px_rgb(0,0,0,0.06)] flex items-center justify-between gap-3">
-        {/* خلاصه انتخابی */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="text-xs text-slate-400">{txt.selectedWorker}</span>
-            <span className="text-xs font-black text-slate-900 dark:text-white truncate max-w-xs">
-              {formData.name.trim() || txt.defining}
-            </span>
-          </div>
-
-          {formData.wageType !== 'contract' && numericDailyRate > 0 && (
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-400 hidden md:inline">{txt.dockWage}</span>
-              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400" dir="ltr">
-                {formatCurrency(numericDailyRate, effectiveCurrency, language)}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* دکمه‌های اکشن */}
-        <div className="flex items-center gap-2.5 ms-auto shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 sm:px-5 h-11 rounded-2xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            {txt.btnCancel}
-          </button>
-
-          <button
-            type="submit"
-            form="add-worker-form"
-            disabled={isSubmitting}
-            className="px-6 sm:px-7 h-11 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white text-xs font-black rounded-2xl shadow-md shadow-sky-500/25 transition-all cursor-pointer active:scale-95 disabled:opacity-50 flex items-center gap-2"
-          >
-            {isSubmitting ? (
-              <>
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>{txt.saving}</span>
-              </>
-            ) : (
-              <>
-                {workerToEdit ? <CheckCircle2 className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-                <span>
-                  {workerToEdit ? txt.btnSaveEdit : txt.btnSaveCreate}
-                </span>
-              </>
-            )}
-          </button>
-        </div>
-      </footer>
-    </div>
+      </form>
+    </LiquidGlassModal>
   );
-
-  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

@@ -101,6 +101,52 @@
   }
 }
 
+/* ============================================================================
+ * KarSync Apple Liquid Glass Modal System (Single Source of Truth)
+ * Exact Navbar Liquid Glass formula with layered frosted inner card depth
+ * ============================================================================ */
+@layer components {
+  .ks-glass-backdrop {
+    @apply bg-slate-900/30 dark:bg-slate-950/45;
+  }
+
+  .ks-glass-shell {
+    @apply bg-white/45 dark:bg-slate-950/50 backdrop-blur-3xl backdrop-saturate-200 border border-white/75 dark:border-white/15 text-slate-900 dark:text-slate-100;
+    box-shadow: 0 28px 70px rgba(15, 23, 42, 0.20), inset 0 1px 1px 0 rgba(255, 255, 255, 0.90);
+  }
+  .dark .ks-glass-shell {
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .ks-glass-header {
+    @apply bg-white/35 dark:bg-slate-950/40 backdrop-blur-2xl border-b border-white/55 dark:border-white/10;
+  }
+
+  .ks-glass-footer {
+    @apply bg-white/40 dark:bg-slate-950/45 backdrop-blur-2xl border-t border-white/55 dark:border-white/10;
+  }
+
+  .ks-glass-card {
+    @apply bg-white/75 dark:bg-slate-900/70 backdrop-blur-xl border border-white/85 dark:border-white/10 rounded-3xl;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  }
+  .dark .ks-glass-card {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .ks-glass-subpanel {
+    @apply bg-white/55 dark:bg-slate-950/45 backdrop-blur-md border border-white/70 dark:border-white/10 rounded-2xl;
+  }
+
+  .ks-glass-input {
+    @apply bg-white/65 dark:bg-slate-950/55 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:bg-white/90 dark:focus:bg-slate-900/80 transition-colors;
+  }
+
+  .ks-glass-close-btn {
+    @apply w-10 h-10 rounded-2xl bg-white/60 hover:bg-white/90 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] border border-white/75 dark:border-white/15 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center justify-center shadow-xs transition-all active:scale-95 cursor-pointer shrink-0;
+  }
+}
+
 @layer utilities {
   .outline-hidden {
     outline: 2px solid transparent;
