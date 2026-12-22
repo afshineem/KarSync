@@ -782,9 +782,9 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
   };
 
   const modalFooter = (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
       {/* خلاصه انتخابی */}
-      <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+      <div className="flex items-center gap-2 min-w-0 flex-wrap">
         <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 ks-glass-subpanel">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.selectedWorker}</span>
           <span className="text-xs font-black text-slate-900 dark:text-white truncate max-w-xs">
@@ -794,8 +794,8 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
 
         {formData.wageType !== 'contract' && numericDailyRate > 0 && (
           <div className="flex items-center gap-1.5 px-3 py-1.5 ks-glass-subpanel text-xs">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden md:inline">{txt.dockWage}</span>
-            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400" dir="ltr">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">{txt.dockWage}</span>
+            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap" dir="ltr">
               {formatCurrency(numericDailyRate, effectiveCurrency, language)}
             </span>
           </div>
@@ -803,7 +803,7 @@ export function AddWorkerModal({ isOpen, onClose, workerToEdit = null, onSuccess
       </div>
 
       {/* دکمه‌های اکشن */}
-      <div className="flex items-center gap-2.5 ms-auto shrink-0">
+      <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto shrink-0">
         <button
           type="button"
           onClick={onClose}

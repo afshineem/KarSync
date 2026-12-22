@@ -117,7 +117,7 @@ export function LiquidGlassModal({
           onClose();
         }
       }}
-      className={`fixed inset-0 ${zIndexClass} ks-glass-backdrop flex items-center justify-center p-2 sm:p-5 md:p-6 overflow-hidden animate-in fade-in duration-150 ${rootClassName}`}
+      className={`fixed inset-0 ${zIndexClass} ks-glass-backdrop flex items-center justify-center p-2 sm:p-5 md:p-6 overflow-hidden ${rootClassName}`}
     >
       <div
         onClick={(e) => e.stopPropagation()}

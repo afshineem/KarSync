@@ -646,7 +646,7 @@ export function SettlementModal({
   arrearsList = [],
   onSelectWorker
 }) {
-  const { t, language, numberFormat, calendarType } = useLanguage();
+  const { t, language, direction, numberFormat, calendarType } = useLanguage();
   const c = COPY[language] || COPY.fa;
   const { currentProject } = useProject();
   const { user } = useAuth();
