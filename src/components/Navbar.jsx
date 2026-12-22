@@ -58,6 +58,7 @@ const NAVBAR_COPY = {
 export function Navbar({ 
   activeTab, 
   setActiveTab, 
+  onPrefetchTab,
   theme, 
   toggleTheme, 
   onOpenBackupModal, 
@@ -183,6 +184,9 @@ export function Navbar({
                         ref={desktopLens.setItemRef(item.id)}
                         type="button"
                         onClick={() => setActiveTab(item.id)}
+                        onMouseEnter={() => onPrefetchTab?.(item.id)}
+                        onFocus={() => onPrefetchTab?.(item.id)}
+                        onTouchStart={() => onPrefetchTab?.(item.id)}
                         data-tour={`nav-${item.id}`}
                         aria-label={item.label}
                         aria-current={isActive ? 'page' : undefined}
@@ -365,6 +369,9 @@ export function Navbar({
                 ref={mobileLens.setItemRef(item.id)}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
+                onTouchStart={() => onPrefetchTab?.(item.id)}
+                onMouseEnter={() => onPrefetchTab?.(item.id)}
+                onFocus={() => onPrefetchTab?.(item.id)}
                 data-tour={`mobile-nav-${item.id}`}
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
