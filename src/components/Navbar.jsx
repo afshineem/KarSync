@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth, usePermissions } from '../context/AuthContext';
 import { ProjectSwitcher } from './ProjectSwitcher';
@@ -6,20 +6,14 @@ import { SettingsDropdown } from './SettingsDropdown';
 import { NotificationDropdown } from './NotificationDropdown';
 import { useNotifications } from '../context/NotificationContext';
 import { useProject } from '../context/ProjectContext';
-import { 
-  LayoutDashboard, 
-  Users, 
-  CalendarDays, 
-  Settings, 
-  WalletCards,
-  Receipt,
-  Landmark,
-  Briefcase,
-  Bell,
-  Crown,
-  Hammer,
-  Sparkles
-} from 'lucide-react';
+import { Bell, Crown, Sparkles } from 'lucide-react';
+import {
+  DashboardNavIcon,
+  CalendarNavIcon,
+  OperationsNavIcon,
+  ExpensesNavIcon,
+  AccountingNavIcon
+} from './ui/NavIcons';
 
 const NAVBAR_COPY = {
   fa: {
@@ -59,6 +53,95 @@ const NAVBAR_COPY = {
     userFallback: 'User'
   }
 };
+
+function useSlidingLens(activeId, depsKey) {
+  const containerRef = useRef(null);
+  const itemRefs = useRef(new Map());
+  const hasMeasuredRef = useRef(false);
+  const [lens, setLens] = useState({ x: 0, y: 0, width: 0, height: 0, visible: false, animated: false });
+
+  const setItemRef = useCallback((id) => (node) => {
+    if (node) {
+      itemRefs.current.set(id, node);
+    } else {
+      itemRefs.current.delete(id);
+    }
+  }, []);
+
+  const measure = useCallback(() => {
+    const container = containerRef.current;
+    const activeEl = itemRefs.current.get(activeId);
+    if (!container || !activeEl) return;
+
+    const cRect = container.getBoundingClientRect();
+    const iRect = activeEl.getBoundingClientRect();
+    if (cRect.width === 0 || iRect.width === 0) return;
+
+    const nextX = Math.round((iRect.left - cRect.left - container.clientLeft) * 100) / 100;
+    const nextY = Math.round((iRect.top - cRect.top - container.clientTop) * 100) / 100;
+    const nextW = Math.round(iRect.width * 100) / 100;
+    const nextH = Math.round(iRect.height * 100) / 100;
+
+    const wasMeasured = hasMeasuredRef.current;
+    hasMeasuredRef.current = true;
+
+    setLens((prev) => {
+      if (
+        prev.visible &&
+        prev.x === nextX &&
+        prev.y === nextY &&
+        prev.width === nextW &&
+        prev.height === nextH
+      ) {
+        return prev;
+      }
+      return {
+        x: nextX,
+        y: nextY,
+        width: nextW,
+        height: nextH,
+        visible: true,
+        animated: wasMeasured
+      };
+    });
+
+    if (!wasMeasured) {
+      requestAnimationFrame(() => {
+        setLens((prev) => (prev.visible && !prev.animated ? { ...prev, animated: true } : prev));
+      });
+    }
+  }, [activeId]);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure, depsKey]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let ro;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => measure());
+      ro.observe(container);
+      const activeEl = itemRefs.current.get(activeId);
+      if (activeEl) ro.observe(activeEl);
+    }
+
+    const onResize = () => measure();
+    window.addEventListener('resize', onResize);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(measure).catch(() => {});
+    }
+
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [measure, activeId, depsKey]);
+
+  return { containerRef, setItemRef, lens };
+}
 
 export function Navbar({ 
   activeTab, 
@@ -106,16 +189,27 @@ export function Navbar({
 
   const canViewOperations = canViewExpenses || canViewAccounting;
   const rawNavItems = [
-    { id: 'dashboard', label: c.dashboard, icon: LayoutDashboard, hidden: !canViewDashboard },
-    { id: 'workers', label: c.workers, icon: CalendarDays, hidden: !canViewAttendance },
-    { id: 'operations', label: c.operations, icon: Hammer, hidden: !canViewOperations },
-    { id: 'expenses', label: c.expenses, icon: Receipt, hidden: !canViewExpenses },
-    { id: 'accounting', label: c.accounting, icon: Landmark, hidden: !canViewAccounting },
+    { id: 'dashboard', label: c.dashboard, icon: DashboardNavIcon, hidden: !canViewDashboard },
+    { id: 'workers', label: c.workers, icon: CalendarNavIcon, hidden: !canViewAttendance },
+    { id: 'operations', label: c.operations, icon: OperationsNavIcon, hidden: !canViewOperations },
+    { id: 'expenses', label: c.expenses, icon: ExpensesNavIcon, hidden: !canViewExpenses },
+    { id: 'accounting', label: c.accounting, icon: AccountingNavIcon, hidden: !canViewAccounting },
   ].filter(item => !item.hidden);
 
   const navItems = rawNavItems.length > 0
     ? rawNavItems
-    : [{ id: 'dashboard', label: c.dashboard, icon: LayoutDashboard }];
+    : [{ id: 'dashboard', label: c.dashboard, icon: DashboardNavIcon }];
+
+  const resolvedActiveId =
+    activeTab === 'financials' || activeTab === 'settlements'
+      ? 'accounting'
+      : activeTab === 'reports' || activeTab === 'calendar'
+        ? 'workers'
+        : activeTab;
+
+  const lensDepsKey = `${langKey}|${navItems.map((i) => i.id).join(',')}|${isPremium}`;
+  const desktopLens = useSlidingLens(resolvedActiveId, lensDepsKey);
+  const mobileLens = useSlidingLens(resolvedActiveId, lensDepsKey);
 
   return (
     <>
@@ -147,32 +241,57 @@ export function Navbar({
               </div>
             </div>
 
-            {/* Desktop Navigation Tabs (Apple Liquid Glass Dock - Flex centered on md/lg to prevent overlap, absolute centered on xl+) */}
+            {/* Desktop Navigation Tabs (Apple iOS 26 Liquid Glass Sliding Lens Dock) */}
             <div className="hidden md:flex flex-1 xl:flex-none items-center justify-center xl:absolute xl:left-1/2 xl:-translate-x-1/2 pointer-events-auto min-w-0">
-              <nav className="flex items-center gap-1 lg:gap-1.5 bg-white/40 dark:bg-white/[0.05] backdrop-blur-2xl backdrop-saturate-200 p-1 lg:p-1.5 rounded-2xl border border-white/80 dark:border-white/10 shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.9),0_4px_20px_rgba(0,0,0,0.08)] dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1),0_2px_12px_0_rgba(0,0,0,0.3)]">
+              <nav
+                ref={desktopLens.containerRef}
+                className="relative flex items-center gap-1 lg:gap-1.5 ks-glass-dock-desktop p-1 lg:p-1.5 rounded-2xl"
+              >
+                {/* Sliding Translucent Glass Lens */}
+                {desktopLens.lens.visible && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute top-0 left-0 z-0 rounded-xl ks-glass-lens ${
+                      desktopLens.lens.animated ? 'ks-glass-lens-animated' : ''
+                    }`}
+                    style={{
+                      transform: `translate3d(${desktopLens.lens.x}px, ${desktopLens.lens.y}px, 0)`,
+                      width: `${desktopLens.lens.width}px`,
+                      height: `${desktopLens.lens.height}px`
+                    }}
+                  />
+                )}
+
                 {navItems.map((item) => {
                   const Icon = item.icon;
-                  const isActive =
-                    activeTab === item.id ||
-                    (item.id === 'accounting' && (activeTab === 'financials' || activeTab === 'settlements')) ||
-                    (item.id === 'workers' && (activeTab === 'reports' || activeTab === 'calendar'));
+                  const isActive = resolvedActiveId === item.id;
                   return (
-                    <div key={item.id} className="relative group">
+                    <div key={item.id} className="relative z-10 group">
                       <button
+                        ref={desktopLens.setItemRef(item.id)}
+                        type="button"
                         onClick={() => setActiveTab(item.id)}
                         data-tour={`nav-${item.id}`}
                         aria-label={item.label}
-                        className={`relative p-2 lg:p-2.5 rounded-xl transition-all duration-300 ease-in-out flex items-center gap-1.5 lg:gap-2 ${
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`relative p-2 lg:p-2.5 rounded-xl transition-colors duration-200 flex items-center gap-1.5 lg:gap-2 cursor-pointer active:scale-95 ${
                           isActive
-                            ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white shadow-lg shadow-sky-500/30 font-bold border border-sky-400/30'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.08]'
+                            ? 'text-sky-600 dark:text-sky-400 font-bold'
+                            : 'text-slate-600/85 hover:text-slate-900 hover:bg-white/40 dark:text-slate-300/80 dark:hover:text-white dark:hover:bg-white/[0.06]'
                         }`}
                       >
-                        <Icon className="w-5 h-5 transition-transform group-hover:scale-110 flex-shrink-0" />
+                        <Icon
+                          active={isActive}
+                          className={`w-5 h-5 flex-shrink-0 transition-transform duration-300 ${
+                            isActive
+                              ? 'scale-[1.06] ks-nav-icon-glow'
+                              : 'group-hover:scale-105'
+                          }`}
+                        />
                         
                         {/* Subtle text label on active tab */}
                         {isActive && (
-                          <span className="text-xs font-bold px-0.5 lg:px-1 animate-in fade-in zoom-in-95 duration-200 whitespace-nowrap">
+                          <span className="text-xs font-bold px-0.5 lg:px-1 text-sky-700 dark:text-sky-300 animate-in fade-in zoom-in-95 duration-200 whitespace-nowrap">
                             {item.label}
                           </span>
                         )}
@@ -304,36 +423,56 @@ export function Navbar({
         </div>
       </header>
 
-      {/* Floating Bottom Navigation Bar for Mobile (Apple Liquid Glass Dock) */}
+      {/* Floating Bottom Navigation Bar for Mobile (Apple iOS 26 Liquid Glass Dock) */}
       <nav className="md:hidden fixed bottom-3 inset-x-3 max-w-md mx-auto z-40 no-print">
-        <div className="bg-white/75 dark:bg-slate-950/75 backdrop-blur-3xl backdrop-saturate-200 border border-slate-200/60 dark:border-white/15 rounded-3xl shadow-[0_12px_40px_0_rgba(0,0,0,0.2),inset_0_1px_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_12px_40px_0_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.15)] p-1.5 sm:p-2 flex items-center justify-between gap-1">
+        <div
+          ref={mobileLens.containerRef}
+          className="relative ks-glass-dock rounded-[26px] p-1.5 flex items-center justify-between gap-1"
+        >
+          {/* Sliding Translucent Glass Lens */}
+          {mobileLens.lens.visible && (
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-0 left-0 z-0 rounded-[20px] ks-glass-lens ${
+                mobileLens.lens.animated ? 'ks-glass-lens-animated' : ''
+              }`}
+              style={{
+                transform: `translate3d(${mobileLens.lens.x}px, ${mobileLens.lens.y}px, 0)`,
+                width: `${mobileLens.lens.width}px`,
+                height: `${mobileLens.lens.height}px`
+              }}
+            />
+          )}
+
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive =
-              activeTab === item.id ||
-              (item.id === 'accounting' && (activeTab === 'financials' || activeTab === 'settlements')) ||
-              (item.id === 'workers' && (activeTab === 'reports' || activeTab === 'calendar'));
+            const isActive = resolvedActiveId === item.id;
             return (
               <button
                 key={item.id}
+                ref={mobileLens.setItemRef(item.id)}
+                type="button"
                 onClick={() => setActiveTab(item.id)}
                 data-tour={`mobile-nav-${item.id}`}
                 aria-label={item.label}
+                aria-current={isActive ? 'page' : undefined}
                 title={item.label}
-                className={`relative flex-1 flex items-center justify-center py-2.5 rounded-2xl transition-all duration-200 active:scale-95 ${
+                className={`relative z-10 flex-1 flex items-center justify-center py-2.5 rounded-[20px] transition-colors duration-200 cursor-pointer active:scale-95 ${
                   isActive
-                    ? 'bg-gradient-to-r from-sky-500 to-sky-600 text-white shadow-lg shadow-sky-500/35 border border-sky-400/30'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white hover:bg-white/40 dark:hover:bg-white/10'
+                    ? 'text-sky-600 dark:text-sky-400'
+                    : 'text-slate-600/80 hover:text-slate-900 dark:text-slate-300/75 dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-5.5 h-5.5 sm:w-6 sm:h-6 flex-shrink-0" />
+                <Icon
+                  active={isActive}
+                  className={`w-[22px] h-[22px] sm:w-6 sm:h-6 flex-shrink-0 transition-transform duration-300 ${
+                    isActive ? 'scale-[1.06] ks-nav-icon-glow' : ''
+                  }`}
+                />
                 {!isPremium && (item.id === 'expenses' || item.id === 'accounting') && (
-                  <span className="absolute -top-1 -end-1 px-1 py-0.5 rounded text-[8px] font-black bg-amber-400 text-slate-950 uppercase">
+                  <span className="absolute -top-0.5 -end-0.5 px-1 py-0.5 rounded text-[8px] font-black bg-amber-400 text-slate-950 uppercase shadow-xs">
                     PRO
                   </span>
-                )}
-                {isActive && (
-                  <span className="absolute bottom-1 w-4 h-0.5 bg-white/90 rounded-full" />
                 )}
               </button>
             );

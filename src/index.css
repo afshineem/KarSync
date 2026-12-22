@@ -147,6 +147,69 @@
   .ks-glass-close-btn {
     @apply w-10 h-10 rounded-2xl bg-white/60 hover:bg-white/90 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] border border-white/75 dark:border-white/15 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center justify-center shadow-xs transition-all active:scale-95 cursor-pointer shrink-0;
   }
+
+  /* Apple iOS 26 Liquid Glass Floating Dock & Sliding Glass Lens */
+  .ks-glass-dock {
+    background: rgba(241, 245, 249, 0.62);
+    @apply border border-white/80 dark:border-white/15;
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    backdrop-filter: blur(24px) saturate(190%);
+    box-shadow:
+      0 14px 40px rgba(15, 23, 42, 0.16),
+      inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -1px 1px 0 rgba(15, 23, 42, 0.06);
+  }
+  .dark .ks-glass-dock {
+    background: rgba(15, 23, 42, 0.64);
+    box-shadow:
+      0 14px 42px rgba(0, 0, 0, 0.64),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 1px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  .ks-glass-dock-desktop {
+    @apply bg-slate-900/[0.045] dark:bg-white/[0.06] border border-white/80 dark:border-white/10;
+    box-shadow:
+      inset 0 1px 2px 0 rgba(15, 23, 42, 0.06),
+      0 4px 18px rgba(15, 23, 42, 0.06);
+  }
+  .dark .ks-glass-dock-desktop {
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.08),
+      0 4px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  .ks-glass-lens {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.74) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.96);
+    box-shadow:
+      0 4px 16px rgba(2, 132, 199, 0.12),
+      0 2px 6px rgba(15, 23, 42, 0.08),
+      inset 0 1px 1.5px 0 rgba(255, 255, 255, 1);
+    will-change: transform, width;
+  }
+  .dark .ks-glass-lens {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.09) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 4px 18px rgba(56, 189, 248, 0.16),
+      0 2px 8px rgba(0, 0, 0, 0.38),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .ks-glass-lens-animated {
+    transition:
+      transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
+      width 340ms cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 180ms ease;
+  }
+
+  .ks-nav-icon-glow {
+    filter: drop-shadow(0 0 7px rgba(2, 132, 199, 0.32));
+  }
+  .dark .ks-nav-icon-glow {
+    filter: drop-shadow(0 0 9px rgba(56, 189, 248, 0.45));
+  }
 }
 
 @layer utilities {
