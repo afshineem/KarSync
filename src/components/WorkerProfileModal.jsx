@@ -954,27 +954,27 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
         <button
           type="button"
           onClick={() => setIsAdvanceModalOpen(true)}
-          className="h-10 px-2 sm:px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-400/30 text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+          className="h-10 min-w-0 px-2 sm:px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-400/30 text-[11px] sm:text-xs font-bold transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer"
         >
           <DollarSign className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-          <span>{c.addAdvanceBtn}</span>
+          <span className="truncate">{c.addAdvanceBtn}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setIsSettlementModalOpen(true)}
-          className="h-10 px-2 sm:px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-bold shadow-md shadow-sky-500/25 transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+          className="h-10 min-w-0 px-2 sm:px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-[11px] sm:text-xs font-bold shadow-md shadow-sky-500/25 transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer"
         >
           <Receipt className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span>{language === 'fa' ? 'تسویه‌حساب' : c.settleAccountBtn}</span>
+          <span className="truncate">{language === 'fa' ? 'تسویه‌حساب' : language === 'ku' ? 'پاکتاو' : c.settleAccountBtn}</span>
         </button>
 
         <button
           type="button"
           onClick={onClose}
-          className="h-10 px-2 sm:px-4 rounded-2xl ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
+          className="h-10 min-w-0 px-2 sm:px-4 rounded-2xl ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold text-[11px] sm:text-xs transition-all active:scale-95 flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer"
         >
-          <span>{c.closeBtn}</span>
+          <span className="truncate">{c.closeBtn}</span>
           <kbd className="hidden md:inline-block px-1.5 py-0.5 text-[10px] bg-slate-500/15 text-slate-600 dark:text-slate-300 rounded font-mono">
             ESC
           </kbd>
@@ -1002,7 +1002,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
         closeOnEscape={!hasSubModal}
         closeOnBackdrop={!hasSubModal}
         shellClassName="h-[92dvh] sm:h-[90dvh]"
-        bodyClassName="custom-scrollbar select-none"
+        bodyClassName="overflow-x-hidden custom-scrollbar select-none"
       >
         {/* Suspicious Settled Logs Warning */}
         {fin?.suspiciousSettledLogs?.length > 0 && (
@@ -1485,7 +1485,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                     return (
                       <div
                         key={ev.id}
-                        className={`p-3.5 sm:p-4 rounded-3xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs hover:shadow-md ${
+                        className={`p-3.5 sm:p-4 rounded-3xl border overflow-hidden transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs hover:shadow-md ${
                           isSettlement
                             ? 'bg-purple-50/40 dark:bg-purple-950/20 border-purple-200/80 dark:border-purple-800/60'
                             : ev.isSettled
@@ -1494,7 +1494,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                         }`}
                       >
                         {/* UI element */}
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                           <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-xs font-bold shrink-0 shadow-2xs ${
                             isSettlement
                               ? 'bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-300'
@@ -1511,7 +1511,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                             )}
                           </div>
 
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
                                 {formatFullDateWithWeekday(ev.date, language, numberFormat, calendarType)}
@@ -1566,7 +1566,7 @@ export function WorkerProfileModal({ workerId, isOpen, onClose }) {
                             )}
 
                             {ev.notes && (
-                              <p className="text-[11px] text-slate-400 italic mt-0.5 truncate max-w-sm">
+                              <p className="text-[11px] text-slate-600 dark:text-slate-300 italic mt-1 break-words whitespace-pre-wrap leading-relaxed w-full max-w-full">
                                 "{ev.notes}"
                               </p>
                             )}

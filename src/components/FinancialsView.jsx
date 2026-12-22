@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_PROJECT_ID } from '../db/db';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -590,12 +591,31 @@ export function FinancialsView() {
   const [isFinancialYearsModalOpen, setIsFinancialYearsModalOpen] = useState(false);
   const [isFyDropdownOpen, setIsFyDropdownOpen] = useState(false);
   const [isRecalculatingOpening, setIsRecalculatingOpening] = useState(false);
+  const [fyMenuPos, setFyMenuPos] = useState({ top: 0, left: 12, width: 300 });
   const fyDropdownRef = useRef(null);
+  const fyMenuRef = useRef(null);
 
   useEffect(() => {
     if (!isFyDropdownOpen) return;
+    const updatePosition = () => {
+      if (!fyDropdownRef.current) return;
+      const rect = fyDropdownRef.current.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const menuWidth = Math.min(vw >= 640 ? 320 : 288, vw - 24);
+      const isRtlDir = direction === 'rtl';
+      let left = isRtlDir ? rect.left : rect.right - menuWidth;
+      left = Math.max(12, Math.min(left, vw - menuWidth - 12));
+      setFyMenuPos({
+        top: rect.bottom + 8,
+        left,
+        width: menuWidth
+      });
+    };
+    updatePosition();
     const handleOutsideClick = (e) => {
-      if (fyDropdownRef.current && !fyDropdownRef.current.contains(e.target)) {
+      const inTrigger = fyDropdownRef.current && fyDropdownRef.current.contains(e.target);
+      const inMenu = fyMenuRef.current && fyMenuRef.current.contains(e.target);
+      if (!inTrigger && !inMenu) {
         setIsFyDropdownOpen(false);
       }
     };
@@ -604,11 +624,15 @@ export function FinancialsView() {
     };
     document.addEventListener('mousedown', handleOutsideClick);
     window.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     return () => {
       document.removeEventListener('mousedown', handleOutsideClick);
       window.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [isFyDropdownOpen]);
+  }, [isFyDropdownOpen, direction]);
 
   const { hasPermission } = usePermissions();
   const canManageSettlement = hasPermission('settlement.manage');
@@ -1337,14 +1361,23 @@ export function FinancialsView() {
                 <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isFyDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
 
-              {isFyDropdownOpen && (
-                <div className="absolute end-0 mt-2 w-72 sm:w-80 rounded-3xl p-2 bg-white/85 dark:bg-slate-900/90 backdrop-blur-3xl backdrop-saturate-200 border border-white/80 dark:border-slate-700/80 shadow-[0_20px_50px_rgba(0,0,0,0.2)] z-50 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="px-3 py-2 text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center justify-between">
+              {isFyDropdownOpen && typeof document !== 'undefined' && createPortal(
+                <div
+                  ref={fyMenuRef}
+                  dir={direction}
+                  style={{
+                    top: `${fyMenuPos.top}px`,
+                    left: `${fyMenuPos.left}px`,
+                    width: `${fyMenuPos.width}px`
+                  }}
+                  className="fixed z-[90] rounded-[26px] p-2 ks-glass-shell space-y-1 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="px-3 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 flex items-center justify-between">
                     <span>{language === 'ku' ? 'هەڵبژاردنی ساڵی دارایی' : language === 'en' ? 'Select Fiscal Year' : 'انتخاب سال مالی حسابداری'}</span>
-                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800">{financialYears.length}</span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md ks-glass-subpanel text-slate-700 dark:text-slate-200">{financialYears.length}</span>
                   </div>
 
-                  <div className="max-h-60 overflow-y-auto space-y-1">
+                  <div className="max-h-60 overflow-y-auto space-y-1 custom-scrollbar">
                     {financialYears.map((fy) => {
                       const isSelected = !isAllTimeFinancialView && selectedFinancialYear?.id === fy.id;
                       const isClosed = fy.status === 'closed';
@@ -1358,25 +1391,25 @@ export function FinancialsView() {
                           }}
                           className={`w-full px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-start transition-all cursor-pointer ${
                             isSelected
-                              ? 'bg-sky-500/15 text-sky-900 dark:text-sky-100 ring-1 ring-sky-500/30'
-                              : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200'
+                              ? 'bg-sky-500/20 text-sky-950 dark:text-sky-100 ring-1 ring-sky-500/40'
+                              : 'hover:bg-white/60 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100'
                           }`}
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 text-xs font-extrabold">
                               <span className="truncate">{getFinancialYearDisplayTitle(fy, language)}</span>
                               {isClosed ? (
-                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center gap-0.5">
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center gap-0.5 shrink-0">
                                   <Lock className="w-2.5 h-2.5" />
                                   {language === 'ku' ? 'داخراو' : language === 'en' ? 'Closed' : 'بسته‌شده'}
                                 </span>
                               ) : fy.isDefault ? (
-                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 shrink-0">
                                   {language === 'ku' ? 'چالاک' : language === 'en' ? 'Active' : 'جاری'}
                                 </span>
                               ) : null}
                             </div>
-                            <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                            <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400 mt-0.5">
                               {fy.startDisplay || fy.startDate} → {fy.endDisplay || fy.endDate}
                             </div>
                           </div>
@@ -1394,8 +1427,8 @@ export function FinancialsView() {
                       }}
                       className={`w-full px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-start transition-all cursor-pointer ${
                         isAllTimeFinancialView
-                          ? 'bg-indigo-500/15 text-indigo-900 dark:text-indigo-100 ring-1 ring-indigo-500/30'
-                          : 'hover:bg-slate-100/80 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200'
+                          ? 'bg-indigo-500/20 text-indigo-950 dark:text-indigo-100 ring-1 ring-indigo-500/40'
+                          : 'hover:bg-white/60 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       <div className="flex items-center gap-2 text-xs font-extrabold">
@@ -1413,14 +1446,14 @@ export function FinancialsView() {
                   </div>
 
                   {canManageAccounting && (
-                    <div className="pt-1.5 mt-1 border-t border-slate-200/80 dark:border-slate-800">
+                    <div className="pt-1.5 mt-1 border-t border-slate-300/50 dark:border-white/10">
                       <button
                         type="button"
                         onClick={() => {
                           setIsFyDropdownOpen(false);
                           setIsFinancialYearsModalOpen(true);
                         }}
-                        className="w-full px-3 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer"
+                        className="w-full px-3 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
                       >
                         <Settings2 className="w-4 h-4" />
                         <span>
@@ -1433,7 +1466,8 @@ export function FinancialsView() {
                       </button>
                     </div>
                   )}
-                </div>
+                </div>,
+                document.body
               )}
             </div>
 

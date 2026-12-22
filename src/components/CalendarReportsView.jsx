@@ -10,6 +10,7 @@ import { usePermissions } from '../context/AuthContext';
 import { EditRecordModal } from './EditRecordModal';
 import AttendanceRecycleBinModal from './AttendanceRecycleBinModal';
 import { WorkersModal } from './WorkersModal';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 import { 
   formatCurrency, 
   formatAmount,
@@ -3261,142 +3262,134 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
       {/* ======================================================== */}
       {/* QUICK DATE INSPECTION MODAL (From Grid click)            */}
       {/* ======================================================== */}
-      {inspectedDateStr && (
-        <div 
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setInspectedDateStr(null);
-          }}
-        >
-          <div 
-            className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <CalendarDays className="w-5 h-5 text-sky-500" />
-                  <span>{inspectedDateStr}</span>
-                </h3>
-                <span className="text-xs text-slate-400">
-                  {inspectedDateLogs.length} {copy.unitWorkers} • {formatCurrency(inspectedTotalPay, currency, language)}
-                </span>
-              </div>
+      <LiquidGlassModal
+        isOpen={Boolean(inspectedDateStr)}
+        onClose={() => setInspectedDateStr(null)}
+        dir={direction}
+        size="sm"
+        accent="sky"
+        zIndexClass="z-[100]"
+        icon={CalendarDays}
+        title={inspectedDateStr || ''}
+        subtitle={`${inspectedDateLogs.length} ${copy.unitWorkers} • ${formatCurrency(inspectedTotalPay, currency, language)}`}
+        closeLabel={copy.cancel}
+        closeOnEscape={!editingLog}
+        closeOnBackdrop={!editingLog}
+        bodyClassName="p-4 sm:p-5 space-y-2.5 overflow-x-hidden custom-scrollbar"
+        footer={
+          <div className="flex items-center justify-between gap-2.5">
+            {canWriteAttendance ? (
               <button
-                onClick={() => setInspectedDateStr(null)}
-                className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                type="button"
+                onClick={() => {
+                  const targetDate = inspectedDateStr;
+                  setInspectedDateStr(null);
+                  if (onOpenLoggingModal) {
+                    onOpenLoggingModal(targetDate);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white text-xs font-black rounded-2xl shadow-lg shadow-sky-500/25 transition-all active:scale-95 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <PlusCircle className="w-4 h-4" />
+                <span>{t('quickAddLogThisDate')}</span>
               </button>
-            </div>
+            ) : (
+              <div />
+            )}
 
-            {/* Modal Body */}
-            <div className="p-5 max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {inspectedDateLogs.length === 0 ? (
-                <div className="py-8 text-center text-slate-400 text-sm">
-                  {t('noDataForMonth')}
-                </div>
-              ) : (
-                inspectedDateLogs.map((log) => {
-                  const worker = workerMap[log.workerId] || { name: 'Unknown', role: '' };
-                  return (
-                    <div key={log.id} className="py-3 flex items-center justify-between gap-3">
-                      <div>
-                        <span 
-                          onClick={() => openWorkerProfile(log.workerId)}
-                          className="font-bold text-slate-900 dark:text-white block cursor-pointer hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors"
-                          title={copy.viewWorkerProfile}
-                        >
-                          {worker.name}
-                        </span>
-                        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                            log.type === 'hourly'
-                              ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
-                              : log.type === 'half'
-                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
-                              : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                          }`}>
-                            {log.type === 'hourly' ? t('hourlyOnlyOption') : log.type === 'half' ? t('halfDays') : t('normalDays')}
-                          </span>
-                          {log.overtimeHours > 0 && (
-                            <span className="text-amber-600 dark:text-amber-400 font-bold">
-                              {log.type === 'hourly' ? '' : '+'}{formatHoursAndMinutes(log.overtimeHours, language)}
-                            </span>
-                          )}
-                          {log.notes && <span className="italic truncate max-w-[150px]">"{log.notes}"</span>}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-white text-sm">
-                          {formatCurrency(log.totalDayPay, currency, language)}
-                        </span>
-                        {isLogSettled(log) ? (
-                          <button
-                            onClick={() => canWriteAttendance && setEditingLog(log)}
-                            className="p-1.5 text-emerald-600 dark:text-emerald-400 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors flex items-center gap-1 text-xs font-semibold"
-                            title={copy.settledLockedTitle}
-                          >
-                            <Lock className="w-4 h-4" />
-                            <span className="text-[10px]">{copy.locked}</span>
-                          </button>
-                        ) : canWriteAttendance ? (
-                          <>
-                            <button
-                              onClick={() => setEditingLog(log)}
-                              className="p-1.5 text-slate-400 hover:text-sky-600 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-950/50 transition-colors"
-                              title={t('edit')}
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteLog(log.id)}
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors"
-                              title={t('delete')}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 flex items-center justify-between">
-              {canWriteAttendance ? (
-                <button
-                  onClick={() => {
-                    const targetDate = inspectedDateStr;
-                    setInspectedDateStr(null);
-                    if (onOpenLoggingModal) {
-                      onOpenLoggingModal(targetDate);
-                    }
-                  }}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold rounded-xl shadow-sm transition-all"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>{t('quickAddLogThisDate')}</span>
-                </button>
-              ) : (
-                <div />
-              )}
-
-              <button
-                onClick={() => setInspectedDateStr(null)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors"
-              >
-                {copy.cancel}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setInspectedDateStr(null)}
+              className="px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10 rounded-2xl transition-colors cursor-pointer"
+            >
+              {copy.cancel}
+            </button>
           </div>
-        </div>
-      )}
+        }
+      >
+        {inspectedDateLogs.length === 0 ? (
+          <div className="py-10 text-center ks-glass-card text-slate-500 dark:text-slate-400 text-sm font-medium">
+            {t('noDataForMonth')}
+          </div>
+        ) : (
+          inspectedDateLogs.map((log) => {
+            const worker = workerMap[log.workerId] || { name: 'Unknown', role: '' };
+            return (
+              <div
+                key={log.id}
+                className="p-3.5 ks-glass-card flex items-center justify-between gap-3 overflow-hidden"
+              >
+                <div className="min-w-0 flex-1">
+                  <span
+                    onClick={() => openWorkerProfile(log.workerId)}
+                    className="font-black text-sm text-slate-900 dark:text-white block truncate cursor-pointer hover:text-sky-600 dark:hover:text-sky-400 hover:underline transition-colors"
+                    title={copy.viewWorkerProfile}
+                  >
+                    {worker.name}
+                  </span>
+                  <div className="flex items-center flex-wrap gap-1.5 text-xs text-slate-600 dark:text-slate-300 mt-1">
+                    <span className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                      log.type === 'hourly'
+                        ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
+                        : log.type === 'half'
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    }`}>
+                      {log.type === 'hourly' ? t('hourlyOnlyOption') : log.type === 'half' ? t('halfDays') : t('normalDays')}
+                    </span>
+                    {log.overtimeHours > 0 && (
+                      <span className="text-amber-600 dark:text-amber-400 font-bold font-mono text-[11px]">
+                        {log.type === 'hourly' ? '' : '+'}{formatHoursAndMinutes(log.overtimeHours, language)}
+                      </span>
+                    )}
+                  </div>
+                  {log.notes && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 italic mt-1 break-words leading-relaxed">
+                      "{log.notes}"
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="font-black font-mono text-slate-900 dark:text-white text-sm whitespace-nowrap" dir="ltr">
+                    {formatCurrency(log.totalDayPay, currency, language)}
+                  </span>
+                  {isLogSettled(log) ? (
+                    <button
+                      type="button"
+                      onClick={() => canWriteAttendance && setEditingLog(log)}
+                      className="p-1.5 text-emerald-600 dark:text-emerald-400 rounded-xl hover:bg-emerald-500/15 transition-colors flex items-center gap-1 text-xs font-semibold cursor-pointer"
+                      title={copy.settledLockedTitle}
+                    >
+                      <Lock className="w-4 h-4" />
+                      <span className="text-[10px]">{copy.locked}</span>
+                    </button>
+                  ) : canWriteAttendance ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setEditingLog(log)}
+                        className="p-1.5 text-slate-500 hover:text-sky-600 dark:text-slate-400 dark:hover:text-sky-400 rounded-xl hover:bg-sky-500/15 transition-colors cursor-pointer"
+                        title={t('edit')}
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteLog(log.id)}
+                        className="p-1.5 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 rounded-xl hover:bg-rose-500/15 transition-colors cursor-pointer"
+                        title={t('delete')}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </LiquidGlassModal>
 
       {/* Dedicated Edit Record Modal */}
       {canWriteAttendance && (
