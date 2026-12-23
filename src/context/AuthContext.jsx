@@ -18,6 +18,56 @@ const WORKER_CREDS_KEY = 'workshop_worker_credentials';
 const ADMIN_2FA_KEY = 'workshop_2fa_config';
 const LOGIN_ATTEMPTS_KEY = 'workshop_login_attempts';
 const AUTO_LOCK_MINUTES_KEY = 'workshop_auto_lock_minutes';
+const SCREEN_LOCKED_KEY = 'workshop_screen_locked';
+const LAST_ACTIVITY_KEY = 'workshop_last_activity_at';
+
+function readLastActivityTs() {
+  try {
+    const raw = localStorage.getItem(LAST_ACTIVITY_KEY);
+    const ts = raw ? Number(raw) : 0;
+    return Number.isFinite(ts) && ts > 0 ? ts : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeLastActivityTs(ts) {
+  try {
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(ts));
+  } catch (_) {}
+}
+
+function isPersistedLockFlagActive(targetUser) {
+  if (!targetUser || targetUser.via === 'access-link') return false;
+  try {
+    const raw = localStorage.getItem(SCREEN_LOCKED_KEY);
+    if (!raw) return false;
+    if (raw === '1' || raw === 'true') return true;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.locked) return false;
+    return !parsed.userId || !targetUser.id || parsed.userId === targetUser.id;
+  } catch {
+    return false;
+  }
+}
+
+function evaluateShouldBeLocked(targetUser, timeoutMinutes) {
+  if (!targetUser || targetUser.via === 'access-link') return false;
+  if (isPersistedLockFlagActive(targetUser)) return true;
+  if (timeoutMinutes > 0) {
+    const lastTs = readLastActivityTs();
+    if (lastTs > 0 && Date.now() - lastTs >= timeoutMinutes * 60 * 1000) {
+      try {
+        localStorage.setItem(
+          SCREEN_LOCKED_KEY,
+          JSON.stringify({ locked: true, userId: targetUser.id || null, lockedAt: Date.now() })
+        );
+      } catch (_) {}
+      return true;
+    }
+  }
+  return false;
+}
 
 export function normalizeDigits(str) {
   if (!str) return '';
@@ -256,7 +306,7 @@ export function AuthProvider({ children }) {
     setLinkLogin({ status: 'idle', error: null });
   };
 
-  // Inactivity Auto-Lock settings & state
+  // Inactivity Auto-Lock settings & state (persisted across refreshes & browser tabs)
   const [autoLockMinutes, setAutoLockMinutesState] = useState(() => {
     try {
       const saved = localStorage.getItem(AUTO_LOCK_MINUTES_KEY);
@@ -265,19 +315,48 @@ export function AuthProvider({ children }) {
       return 30;
     }
   });
-  const [isScreenLocked, setIsScreenLocked] = useState(false);
-  const lastActivityRef = useRef(Date.now());
+  const [isScreenLocked, setIsScreenLocked] = useState(() =>
+    evaluateShouldBeLocked(user, autoLockMinutes)
+  );
+  const lastActivityRef = useRef(readLastActivityTs() || Date.now());
+  const lastPersistedActivityRef = useRef(0);
+
+  const persistScreenLock = (locked, targetUser = user) => {
+    if (locked) {
+      if (!targetUser || targetUser.via === 'access-link') return;
+      try {
+        localStorage.setItem(
+          SCREEN_LOCKED_KEY,
+          JSON.stringify({ locked: true, userId: targetUser.id || null, lockedAt: Date.now() })
+        );
+      } catch (_) {}
+      setIsScreenLocked(true);
+    } else {
+      try {
+        localStorage.removeItem(SCREEN_LOCKED_KEY);
+      } catch (_) {}
+      const now = Date.now();
+      lastActivityRef.current = now;
+      lastPersistedActivityRef.current = now;
+      writeLastActivityTs(now);
+      setIsScreenLocked(false);
+    }
+  };
+
+  const clearScreenLock = () => persistScreenLock(false);
 
   const setAutoLockMinutes = (minutes) => {
     const val = Number(minutes);
     setAutoLockMinutesState(val);
     localStorage.setItem(AUTO_LOCK_MINUTES_KEY, String(val));
+    const now = Date.now();
+    lastActivityRef.current = now;
+    lastPersistedActivityRef.current = now;
+    writeLastActivityTs(now);
   };
 
   const lockScreen = () => {
-    if (user && user.via !== 'access-link') {
-      setIsScreenLocked(true);
-    }
+    persistScreenLock(true, user);
   };
 
   const unlockScreen = async (passwordInput) => {
@@ -293,8 +372,7 @@ export function AuthProvider({ children }) {
             password: passwordInput
           });
           if (!error && data?.user) {
-            setIsScreenLocked(false);
-            lastActivityRef.current = Date.now();
+            clearScreenLock();
             return { success: true };
           }
         }
@@ -310,8 +388,7 @@ export function AuthProvider({ children }) {
         if (appUser && appUser.password_hash) {
           const isValid = (cleanPass === appUser.password_hash) || (await verifyPassword(cleanPass, appUser.password_hash));
           if (isValid) {
-            setIsScreenLocked(false);
-            lastActivityRef.current = Date.now();
+            clearScreenLock();
             return { success: true };
           }
         }
@@ -325,43 +402,128 @@ export function AuthProvider({ children }) {
       const adminCreds = getAdminCredentials();
       const isValid = await verifyPassword(cleanPass, adminCreds.password || 'admin');
       if (isValid) {
-        setIsScreenLocked(false);
-        lastActivityRef.current = Date.now();
+        clearScreenLock();
         return { success: true };
       }
     } else if (user.role === 'worker') {
       const workerCreds = getWorkerCredentialsMap()[user.id] || {};
       const expectedPass = normalizeDigits(workerCreds.password || '').trim();
       if (expectedPass && cleanPass === expectedPass) {
-        setIsScreenLocked(false);
-        lastActivityRef.current = Date.now();
+        clearScreenLock();
         return { success: true };
       }
     }
     return { success: false, error: 'wrongPassword' };
   };
 
-  // Activity tracking for auto-lock
+  // Re-check persisted lock state whenever user hydrates (e.g., async Supabase session restore)
+  useEffect(() => {
+    if (!user) {
+      if (!isLoadingAuth) {
+        try {
+          localStorage.removeItem(SCREEN_LOCKED_KEY);
+        } catch (_) {}
+        setIsScreenLocked(false);
+      }
+      return;
+    }
+    if (user.via === 'access-link') {
+      setIsScreenLocked(false);
+      return;
+    }
+    if (evaluateShouldBeLocked(user, autoLockMinutes)) {
+      setIsScreenLocked(true);
+    } else if (!readLastActivityTs()) {
+      const now = Date.now();
+      lastActivityRef.current = now;
+      lastPersistedActivityRef.current = now;
+      writeLastActivityTs(now);
+    }
+  }, [user?.id, user?.via, isLoadingAuth, autoLockMinutes]);
+
+  // Cross-tab synchronization for lock/unlock and activity timestamps
+  useEffect(() => {
+    const handleStorage = (e) => {
+      if (e.key === SCREEN_LOCKED_KEY) {
+        if (e.newValue && user && user.via !== 'access-link' && isPersistedLockFlagActive(user)) {
+          setIsScreenLocked(true);
+        } else if (!e.newValue) {
+          setIsScreenLocked(false);
+          const now = Date.now();
+          lastActivityRef.current = now;
+          lastPersistedActivityRef.current = now;
+        }
+      } else if (e.key === LAST_ACTIVITY_KEY && e.newValue) {
+        const ts = Number(e.newValue);
+        if (Number.isFinite(ts) && ts > lastActivityRef.current) {
+          lastActivityRef.current = ts;
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [user]);
+
+  // Activity tracking for auto-lock (resistant to browser refresh & OS background timer sleep)
   useEffect(() => {
     if (!user || user.via === 'access-link' || autoLockMinutes <= 0 || isScreenLocked) return;
 
-    const updateActivity = () => {
-      lastActivityRef.current = Date.now();
+    const timeoutMs = autoLockMinutes * 60 * 1000;
+
+    const checkAndLockIfExpired = () => {
+      const now = Date.now();
+      const lastTs = Math.max(lastActivityRef.current, readLastActivityTs());
+      if (lastTs > 0 && now - lastTs >= timeoutMs) {
+        persistScreenLock(true, user);
+        return true;
+      }
+      return false;
     };
 
-    const interval = setInterval(() => {
-      const elapsedMinutes = (Date.now() - lastActivityRef.current) / (1000 * 60);
-      if (elapsedMinutes >= autoLockMinutes) {
-        setIsScreenLocked(true);
-      }
-    }, 15000); // Check every 15s
+    // Immediately verify on mount/resume in case time already elapsed
+    if (checkAndLockIfExpired()) return;
 
-    const events = ['mousedown', 'mousemove', 'keydown', 'touchstart', 'scroll'];
+    const updateActivity = () => {
+      // CRITICAL: Check expiry BEFORE updating timestamp so waking from OS sleep locks immediately
+      if (checkAndLockIfExpired()) return;
+      const now = Date.now();
+      lastActivityRef.current = now;
+      if (now - lastPersistedActivityRef.current >= 5000) {
+        lastPersistedActivityRef.current = now;
+        writeLastActivityTs(now);
+      }
+    };
+
+    const flushActivity = () => {
+      if (lastActivityRef.current > 0) {
+        writeLastActivityTs(lastActivityRef.current);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkAndLockIfExpired();
+      } else {
+        flushActivity();
+      }
+    };
+
+    const interval = setInterval(checkAndLockIfExpired, 10000); // Check every 10s
+
+    const events = ['mousedown', 'mousemove', 'keydown', 'touchstart', 'pointerdown', 'scroll'];
     events.forEach((ev) => window.addEventListener(ev, updateActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', checkAndLockIfExpired);
+    window.addEventListener('pagehide', flushActivity);
+    window.addEventListener('beforeunload', flushActivity);
 
     return () => {
       clearInterval(interval);
       events.forEach((ev) => window.removeEventListener(ev, updateActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', checkAndLockIfExpired);
+      window.removeEventListener('pagehide', flushActivity);
+      window.removeEventListener('beforeunload', flushActivity);
     };
   }, [user, autoLockMinutes, isScreenLocked]);
 
@@ -719,7 +881,10 @@ export function AuthProvider({ children }) {
       } else if (event === 'SIGNED_OUT') {
         if (user?.supabaseUser) {
           setUser(null);
+          setIsScreenLocked(false);
           localStorage.removeItem(AUTH_SESSION_KEY);
+          localStorage.removeItem(SCREEN_LOCKED_KEY);
+          localStorage.removeItem(LAST_ACTIVITY_KEY);
         }
       }
     });
@@ -995,6 +1160,7 @@ export function AuthProvider({ children }) {
         await enforceDataIsolation(sessionUser.id, sessionUser.workspace_id);
         setUser(sessionUser);
         localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+        clearScreenLock();
         return { success: true, user: sessionUser };
       }
 
@@ -1122,6 +1288,7 @@ export function AuthProvider({ children }) {
             };
             setUser(sessionUser);
             localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+            clearScreenLock();
             return { success: true };
           }
         } catch (_) {}
@@ -1529,6 +1696,7 @@ export function AuthProvider({ children }) {
       await enforceDataIsolation(sessionUser.id, sessionUser.workspace_id);
       setUser(sessionUser);
       localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+      clearScreenLock();
 
       if (navigator.onLine && hydratedAppUser.role !== 'worker') {
         pullAllFromSupabase().catch((err) => console.warn('Sync after staff login warning:', err));
@@ -1681,6 +1849,7 @@ export function AuthProvider({ children }) {
           await enforceDataIsolation(sessionUser.id, sessionUser.workspace_id);
           setUser(sessionUser);
           localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+          clearScreenLock();
           setPending2FALogin(null);
 
           // Force sync
@@ -1742,6 +1911,7 @@ export function AuthProvider({ children }) {
       };
       setUser(sessionUser);
       localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+      clearScreenLock();
       setPending2FALogin(null);
       // Force sync to fetch workspaces and app_users from Supabase
       if (navigator.onLine) {
@@ -1897,6 +2067,8 @@ export function AuthProvider({ children }) {
     
     // Clear legacy credentials and active tenant tracking
     localStorage.removeItem(AUTH_SESSION_KEY);
+    localStorage.removeItem(SCREEN_LOCKED_KEY);
+    localStorage.removeItem(LAST_ACTIVITY_KEY);
     localStorage.removeItem(ADMIN_AUTH_KEY);
     localStorage.removeItem(WORKER_CREDS_KEY);
     localStorage.removeItem('last_active_user_id');

@@ -14,6 +14,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { autoBackfillAllVouchers } from './services/voucherNumberService';
 import { NotificationProvider } from './context/NotificationContext';
 import { ToastContainer } from './components/ToastContainer';
+import { LockScreenModal } from './components/LockScreenModal';
 import { isSuperAdminRoute } from './services/superAdminService';
 import { ShieldAlert, ExternalLink } from 'lucide-react';
 
@@ -81,7 +82,6 @@ const NewProjectModal = lazyNamed(() => import('./components/NewProjectModal'), 
 const ProjectSettingsModal = lazyNamed(() => import('./components/ProjectSettingsModal'), 'ProjectSettingsModal');
 const WorkerProfileModal = lazyNamed(() => import('./components/WorkerProfileModal'), 'WorkerProfileModal');
 const GlobalSettingsModal = lazy(() => import('./components/GlobalSettingsModal'));
-const LockScreenModal = lazyNamed(() => import('./components/LockScreenModal'), 'LockScreenModal');
 const InstallPwaModal = lazyNamed(() => import('./components/InstallPwaModal'), 'InstallPwaModal');
 const ProductTour = lazyNamed(() => import('./components/ProductTour'), 'ProductTour');
 const FloatingSetupChecklist = lazyNamed(() => import('./components/FloatingSetupChecklist'), 'FloatingSetupChecklist');
@@ -443,7 +443,7 @@ function AppContent() {
 
   // Desktop Global Keyboard Shortcuts
   useEffect(() => {
-    if (!user || isWorker) return;
+    if (!user || isWorker || isScreenLocked) return;
 
     const handleKeyDown = (e) => {
       // 1. Settings shortcut (Shift+,)
@@ -585,7 +585,7 @@ function AppContent() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [user, isWorker, openGlobalSettings, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting, hasPermission]);
+  }, [user, isWorker, isScreenLocked, openGlobalSettings, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting, hasPermission]);
 
   // 0. Personal link / QR code in progress (or failed): never flash the login page
   if (linkLogin && linkLogin.status !== 'idle') {
@@ -609,6 +609,11 @@ function AppContent() {
         <LoginView theme={theme} toggleTheme={toggleTheme} />
       </Suspense>
     );
+  }
+
+  // 1.5. Hard Screen Lock Gate: block ALL dashboard/portal DOM & data until password is verified
+  if (isScreenLocked) {
+    return <LockScreenModal />;
   }
 
   // 2. If logged in as Worker, render Dedicated Read-Only Worker Portal
@@ -806,9 +811,6 @@ function AppContent() {
             onClose={closeWorkerProfile}
           />
         )}
-
-        {/* Auto-Lock Screen Inactivity Protection Modal */}
-        {isScreenLocked && <LockScreenModal />}
 
         {/* PWA Direct Installation & Guidance Modal */}
         {isInstallModalOpen && (
