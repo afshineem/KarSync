@@ -935,6 +935,76 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
     </div>
   );
 
+  const mobileDrawerRef = useRef(null);
+  const mobileActiveTabRef = useRef(null);
+
+  // Close mobile drawer on Escape & scroll active tab into view when opened
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    const timer = window.setTimeout(() => {
+      mobileActiveTabRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 60);
+    return () => {
+      window.removeEventListener('keydown', handleEsc, true);
+      window.clearTimeout(timer);
+    };
+  }, [isMobileSidebarOpen]);
+
+  // Shared tab renderer so Mobile Drawer and Desktop Sidebar have 100% identical Liquid Glass appearance
+  const renderSidebarTab = (tab, isMobile = false) => {
+    const Icon = tab.icon;
+    const isActive = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        ref={isMobile && isActive ? mobileActiveTabRef : undefined}
+        type="button"
+        onClick={() => {
+          setActiveTab(tab.id);
+          if (isMobile) setIsMobileSidebarOpen(false);
+        }}
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer ${
+          isActive
+            ? 'bg-white/90 dark:bg-slate-800/90 text-sky-600 dark:text-sky-400 shadow-sm border border-white/90 dark:border-white/15'
+            : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-white/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              isActive
+                ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/20 dark:text-sky-400 ks-nav-icon-glow'
+                : 'bg-slate-200/55 dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+          </div>
+          <span className="truncate">{tab.label}</span>
+        </div>
+        {isRtl ? (
+          <ChevronLeft
+            className={`w-4 h-4 shrink-0 transition-transform ${
+              isActive ? 'text-sky-500 dark:text-sky-400' : 'opacity-40'
+            }`}
+          />
+        ) : (
+          <ChevronRight
+            className={`w-4 h-4 shrink-0 transition-transform ${
+              isActive ? 'text-sky-500 dark:text-sky-400' : 'opacity-40'
+            }`}
+          />
+        )}
+      </button>
+    );
+  };
+
   const mobileMenuTrigger = (
     <button
       type="button"
@@ -975,85 +1045,11 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
         shellClassName="h-[92dvh] sm:h-[90dvh]"
         bodyClassName="relative flex overflow-hidden p-0"
       >
-        {/* Mobile Sliding Sidebar Drawer */}
-        {isMobileSidebarOpen && (
-          <div className="sm:hidden absolute inset-0 z-30 flex">
-            <div
-              className="absolute inset-0 bg-slate-900/45"
-              onClick={() => setIsMobileSidebarOpen(false)}
-            />
-            <div className={`relative w-72 max-w-[82%] h-full ks-glass-shell border-e border-white/60 dark:border-white/10 p-4 flex flex-col z-10 animate-in ${isRtl ? 'slide-in-from-right' : 'slide-in-from-left'} duration-200`}>
-              <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-200/60 dark:border-white/10">
-                <span className="text-xs font-bold text-slate-900 dark:text-white">
-                  {language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsMobileSidebarOpen(false)}
-                  className="ks-glass-close-btn w-8 h-8"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto space-y-1">
-                {tabs.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab(tab.id);
-                        setIsMobileSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer ${
-                        isActive
-                          ? 'bg-sky-500 text-white shadow-md shadow-sky-500/25'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Icon className="w-5 h-5" />
-                        <span>{tab.label}</span>
-                      </div>
-                      {isRtl ? <ChevronLeft className="w-4 h-4 opacity-60" /> : <ChevronRight className="w-4 h-4 opacity-60" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Modal Body: Master-Detail Layout */}
         <div className="flex-1 flex min-h-0 overflow-hidden w-full">
           {/* Desktop Translucent Glass Sidebar Tabs */}
           <aside className="hidden sm:flex flex-col w-64 border-e border-white/50 dark:border-white/10 bg-white/30 dark:bg-slate-950/35 p-3 space-y-1 overflow-y-auto flex-shrink-0">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer ${
-                    isActive
-                      ? 'bg-white/85 dark:bg-slate-800/85 text-sky-600 dark:text-sky-400 shadow-sm border border-white/80 dark:border-white/15 translate-x-1 rtl:-translate-x-1'
-                      : 'text-slate-700 dark:text-slate-300 hover:bg-white/55 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isActive ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400' : 'bg-white/50 dark:bg-white/10 text-slate-500 dark:text-slate-400'}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <span>{tab.label}</span>
-                  </div>
-                  {isRtl ? <ChevronLeft className={`w-4 h-4 transition-transform ${isActive ? 'text-sky-500' : 'opacity-40'}`} /> : <ChevronRight className={`w-4 h-4 transition-transform ${isActive ? 'text-sky-500' : 'opacity-40'}`} />}
-                </button>
-              );
-            })}
+            {tabs.map((tab) => renderSidebarTab(tab, false))}
           </aside>
 
           {/* Main Content Area (Transparent over Liquid Glass Shell) */}
@@ -2738,6 +2734,63 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
           </main>
         </div>
       </LiquidGlassModal>
+
+      {/* Mobile Sliding Sidebar Drawer (Portaled to document.body to bypass parent Backdrop Root and guarantee real uniform Liquid Glass blur across all tabs) */}
+      {isOpen && isMobileSidebarOpen && createPortal(
+        <div
+          className="sm:hidden fixed inset-0 z-[115] flex"
+          dir={direction}
+          role="dialog"
+          aria-modal="true"
+          aria-label={language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
+        >
+          {/* Soft click-outside backdrop */}
+          <div
+            className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/55 animate-in fade-in duration-150"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+
+          {/* True Frosted Liquid Glass Drawer Sheet */}
+          <div
+            ref={mobileDrawerRef}
+            className={`relative w-[290px] max-w-[84vw] h-[100dvh] ks-glass-drawer border-e flex flex-col z-10 overflow-hidden animate-in ${
+              isRtl ? 'slide-in-from-right' : 'slide-in-from-left'
+            } duration-200`}
+          >
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-3.5 border-b border-slate-200/70 dark:border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:bg-sky-400/20 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Settings className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                  {language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                className="ks-glass-close-btn w-8 h-8"
+                aria-label={language === 'fa' ? 'بستن' : language === 'ku' ? 'داخستن' : 'Close'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Unified Tab List (pe-3 prevents scrollbar overlapping chevrons) */}
+            <div className="flex-1 overflow-y-auto px-3 pe-3.5 py-3 space-y-1">
+              {tabs.map((tab) => renderSidebarTab(tab, true))}
+            </div>
+
+            {/* Subtle Footer Version Line */}
+            <div className="px-4 py-3 border-t border-slate-200/60 dark:border-white/10 text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between shrink-0">
+              <span>KarSync</span>
+              <span>v0.9.5</span>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
 
       {/* 2FA Security Modal */}
       <TwoFactorModal
