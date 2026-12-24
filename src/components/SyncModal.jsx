@@ -189,41 +189,15 @@ export function SyncModal({ isOpen, onClose }) {
         {/* Content */}
         <div className="p-5 overflow-y-auto space-y-4">
           
-          {/* Provider Selection Pills */}
+          {/* Cloud Provider Badge */}
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-2">{t('selectCloudType')}</label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setProvider('supabase')}
-                className={`p-3 rounded-2xl border text-start transition-all flex items-center gap-2.5 ${
-                  provider === 'supabase'
-                    ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 shadow-xs'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Zap className="w-5 h-5 text-emerald-500" />
-                <div>
-                  <div className="font-bold text-xs">{t('supabaseProvider')}</div>
-                  <div className="text-[10px] text-slate-400">{t('supabaseProviderDesc')}</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setProvider('php')}
-                className={`p-3 rounded-2xl border text-start transition-all flex items-center gap-2.5 ${
-                  provider === 'php'
-                    ? 'border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 shadow-xs'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <HardDrive className="w-5 h-5 text-sky-500" />
-                <div>
-                  <div className="font-bold text-xs">{t('phpProvider')}</div>
-                  <div className="text-[10px] text-slate-400">{t('phpProviderDesc')}</div>
-                </div>
-              </button>
+            <div className="p-3 rounded-2xl border border-sky-500 bg-sky-50/50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-200 shadow-xs text-start flex items-center gap-2.5">
+              <Zap className="w-5 h-5 text-emerald-500" />
+              <div>
+                <div className="font-bold text-xs">{t('supabaseProvider')}</div>
+                <div className="text-[10px] text-slate-400">{t('supabaseProviderDesc')}</div>
+              </div>
             </div>
           </div>
 
@@ -232,90 +206,56 @@ export function SyncModal({ isOpen, onClose }) {
             <span className="text-slate-500 font-medium">{t('lastSyncLabel')}</span>
             <span className="font-bold text-sky-600 dark:text-sky-400">
               {lastSync 
-                ? (language === 'en' ? new Date(lastSync).toLocaleString('en-US') : new Date(lastSync).toLocaleString('fa-IR'))
+                ? new Date(lastSync).toLocaleString(language === 'en' ? 'en-US' : language === 'ku' ? 'ckb-IQ' : 'fa-IR')
                 : t('noSyncYet')
               }
             </span>
           </div>
 
           {/* Form: SUPABASE */}
-          {provider === 'supabase' ? (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                  <Server className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>{t('supabaseUrlLabel')}</span>
-                </label>
-                <input
-                  type="url"
-                  value={supabaseUrl}
-                  onChange={(e) => setSupabaseUrl(e.target.value)}
-                  placeholder="https://xyzabcdefghijklm.supabase.co"
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 text-start"
-                  dir="ltr"
-                />
-                <span className="text-[11px] text-slate-400 mt-1 block">
-                  {t('supabaseUrlHelp')}
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                  <Key className="w-3.5 h-3.5 text-amber-500" />
-                  <span>{t('supabaseKeyLabel')}</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showKey ? 'text' : 'password'}
-                    value={supabaseKey}
-                    onChange={(e) => setSupabaseKey(e.target.value)}
-                    placeholder="sb_publishable_..."
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 pe-10"
-                    dir="ltr"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey(!showKey)}
-                    className="absolute end-2.5 top-2 text-slate-400 hover:text-slate-600"
-                  >
-                    {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                <Server className="w-3.5 h-3.5 text-emerald-500" />
+                <span>{t('supabaseUrlLabel')}</span>
+              </label>
+              <input
+                type="url"
+                value={supabaseUrl}
+                onChange={(e) => setSupabaseUrl(e.target.value)}
+                placeholder="https://xyzabcdefghijklm.supabase.co"
+                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 text-start"
+                dir="ltr"
+              />
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                {t('supabaseUrlHelp')}
+              </span>
             </div>
-          ) : (
-            /* Form: PHP MySQL */
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                  <Server className="w-3.5 h-3.5 text-sky-500" />
-                  <span>{t('phpUrlLabel')}</span>
-                </label>
-                <input
-                  type="url"
-                  value={serverUrl}
-                  onChange={(e) => setServerUrl(e.target.value)}
-                  placeholder="https://yourdomain.com/api/api.php"
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 text-start"
-                  dir="ltr"
-                />
-              </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
-                  <Key className="w-3.5 h-3.5 text-amber-500" />
-                  <span>{t('phpKeyLabel')}</span>
-                </label>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                <Key className="w-3.5 h-3.5 text-amber-500" />
+                <span>{t('supabaseKeyLabel')}</span>
+              </label>
+              <div className="relative">
                 <input
                   type={showKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={t('phpKeyPlaceholder')}
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  value={supabaseKey}
+                  onChange={(e) => setSupabaseKey(e.target.value)}
+                  placeholder="sb_publishable_..."
+                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 pe-10"
+                  dir="ltr"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowKey(!showKey)}
+                  className="absolute end-2.5 top-2 text-slate-400 hover:text-slate-600"
+                >
+                  {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
-          )}
+          </div>
 
           {/* Auto sync checkbox */}
           <label className="flex items-center gap-2 cursor-pointer pt-1">

@@ -507,7 +507,7 @@ export function SettingsDropdown({
         </button>
 
         {/* Super Admin Control Plane Shortcut */}
-        {(user?.email === 'afshineem@gmail.com' || user?.role === 'admin' || user?.username === 'afshineem') && (
+        {(user?.is_legacy_owner || user?.role === 'admin') && (
           <button
             type="button"
             onClick={() => {
@@ -546,7 +546,7 @@ export function SettingsDropdown({
       <div className="pt-1 border-t border-slate-200/40 dark:border-white/5 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 px-1">
         <span className="flex items-center gap-1">
           <Sparkles className="w-3 h-3 text-sky-500" />
-          <span>KarSync v0.9.5</span>
+          <span>KarSync v1.0.0</span>
         </span>
         <button
           type="button"

@@ -8,6 +8,26 @@ function getActiveLanguage() {
   return "fa";
 }
 
+function stripLargeDataImages(value) {
+  if (typeof value === 'string') {
+    if (value.startsWith('data:image/') && value.length > 4096) {
+      return null;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(stripLargeDataImages);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = stripLargeDataImages(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 /**
  * Creates a comprehensive payload of all workspace tables from IndexedDB
  */
@@ -26,7 +46,15 @@ export async function createFullBackupPayload(meta = {}) {
     treasuryIncomes,
     financialAccounts,
     accountTransfers,
-    counterparties
+    counterparties,
+    loans,
+    cheques,
+    chequebooks,
+    contracts,
+    chartOfAccounts,
+    financialYears,
+    tasks,
+    audit_logs
   ] = await Promise.all([
     db.workers ? db.workers.toArray() : [],
     db.attendanceLogs ? db.attendanceLogs.toArray() : [],
@@ -41,7 +69,15 @@ export async function createFullBackupPayload(meta = {}) {
     db.treasuryIncomes ? db.treasuryIncomes.toArray() : [],
     db.financialAccounts ? db.financialAccounts.toArray() : [],
     db.accountTransfers ? db.accountTransfers.toArray() : [],
-    db.counterparties ? db.counterparties.toArray() : []
+    db.counterparties ? db.counterparties.toArray() : [],
+    db.loans ? db.loans.toArray() : [],
+    db.cheques ? db.cheques.toArray() : [],
+    db.chequebooks ? db.chequebooks.toArray() : [],
+    db.contracts ? db.contracts.toArray() : [],
+    db.chartOfAccounts ? db.chartOfAccounts.toArray() : [],
+    db.financialYears ? db.financialYears.toArray() : [],
+    db.tasks ? db.tasks.toArray() : [],
+    db.audit_logs ? db.audit_logs.toArray() : []
   ]);
 
   const exportedAt = new Date().toISOString();
@@ -56,11 +92,19 @@ export async function createFullBackupPayload(meta = {}) {
     categoriesCount: expenseCategories.length,
     accountsCount: financialAccounts.length,
     transfersCount: accountTransfers.length,
-    counterpartiesCount: counterparties.length
+    counterpartiesCount: counterparties.length,
+    loansCount: loans.length,
+    chequesCount: cheques.length,
+    chequebooksCount: chequebooks.length,
+    contractsCount: contracts.length,
+    chartOfAccountsCount: chartOfAccounts.length,
+    financialYearsCount: financialYears.length,
+    tasksCount: tasks.length,
+    auditLogsCount: audit_logs.length
   };
 
   return {
-    version: 6,
+    version: 7,
     appName: 'KarSync',
     exportedAt,
     currency: 'IQD',
@@ -80,19 +124,30 @@ export async function createFullBackupPayload(meta = {}) {
       treasuryIncomes,
       financialAccounts,
       accountTransfers,
-      counterparties
+      counterparties,
+      loans,
+      cheques,
+      chequebooks,
+      contracts,
+      chartOfAccounts,
+      financialYears,
+      tasks,
+      audit_logs
     }
   };
 }
 
 /**
  * Creates an internal Time-Machine snapshot in IndexedDB
+ * Strips large inline data:image/ strings inside IndexedDB snapshot only so local storage stays light;
+ * full untouched payload is still sent to local directory / Google Drive backups.
  * @param {'auto'|'manual'|'settlement'|'export_file'} triggerType
  * @param {string} label
  */
 export async function createAutoSnapshot(triggerType = 'auto', label = '') {
   const payload = await createFullBackupPayload({ triggerType, label });
-  const jsonStr = JSON.stringify(payload);
+  const lightData = stripLargeDataImages(payload.data);
+  const jsonStr = JSON.stringify(lightData);
   const dataSize = new Blob([jsonStr]).size;
   const id = 'snap_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
 
@@ -110,7 +165,7 @@ export async function createAutoSnapshot(triggerType = 'auto', label = '') {
     version: payload.version,
     dataSize,
     summary: payload.summary,
-    data: payload.data
+    data: lightData
   };
 
   if (db.backupSnapshots) {
@@ -306,7 +361,15 @@ export async function importDatabaseFromJSON(jsonText, mode = 'replace') {
     treasuryIncomes = [],
     financialAccounts = [],
     accountTransfers = [],
-    counterparties = []
+    counterparties = [],
+    loans = [],
+    cheques = [],
+    chequebooks = [],
+    contracts = [],
+    chartOfAccounts = [],
+    financialYears = [],
+    tasks = [],
+    audit_logs = []
   } = parsed.data;
 
   // Build list of valid tables to include in the transaction
@@ -325,7 +388,15 @@ export async function importDatabaseFromJSON(jsonText, mode = 'replace') {
     { table: db.treasuryIncomes, data: treasuryIncomes },
     { table: db.financialAccounts, data: financialAccounts },
     { table: db.accountTransfers, data: accountTransfers },
-    { table: db.counterparties, data: counterparties }
+    { table: db.counterparties, data: counterparties },
+    { table: db.loans, data: loans },
+    { table: db.cheques, data: cheques },
+    { table: db.chequebooks, data: chequebooks },
+    { table: db.contracts, data: contracts },
+    { table: db.chartOfAccounts, data: chartOfAccounts },
+    { table: db.financialYears, data: financialYears },
+    { table: db.tasks, data: tasks },
+    { table: db.audit_logs, data: audit_logs }
   ];
 
   for (const item of registeredMap) {
@@ -337,7 +408,7 @@ export async function importDatabaseFromJSON(jsonText, mode = 'replace') {
   await db.transaction('rw', tablesToTransact, async () => {
     if (mode === 'replace') {
       for (const item of registeredMap) {
-        if (item.table) {
+        if (item.table && (parsed.version >= 7 || item.data.length > 0 || !['loans','cheques','chequebooks','contracts','chartOfAccounts','financialYears','tasks','audit_logs'].includes(item.table.name))) {
           await item.table.clear();
         }
       }
@@ -354,7 +425,11 @@ export async function importDatabaseFromJSON(jsonText, mode = 'replace') {
     workersCount: workers.length,
     logsCount: attendanceLogs.length,
     paymentsCount: payments.length,
-    expensesCount: expenses.length
+    expensesCount: expenses.length,
+    loansCount: loans.length,
+    chequesCount: cheques.length,
+    contractsCount: contracts.length,
+    tasksCount: tasks.length
   };
 }
 

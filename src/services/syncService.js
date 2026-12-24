@@ -13,11 +13,9 @@ export function getSyncConfig() {
     console.error('Error reading sync config:', e);
   }
   return {
-    provider: 'supabase', // 'supabase' | 'php'
+    provider: 'supabase',
     supabaseUrl: 'https://akeferuiyijsmgmjqnqc.supabase.co',
     supabaseKey: 'sb_publishable_mDz14UqQ3Qukv5RmWPlsVg_uxQg0XQk',
-    serverUrl: '',
-    apiKey: '',
     autoSync: true
   };
 }
@@ -258,137 +256,17 @@ export async function pullAllFromSupabase() {
 }
 
 // ------------------------------------------------------------------------
-// UNIVERSAL ROUTER (Supports both Supabase & Custom PHP/MySQL)
+// UNIFIED CLOUD SYNC INTERFACE (Supabase Only - v1.0.0)
 // ------------------------------------------------------------------------
 
 export async function testConnectionUnified(config) {
-  if (config.provider === 'supabase') {
-    return await testSupabaseConnection(config.supabaseUrl, config.supabaseKey);
-  } else {
-    // PHP MySQL fallback
-    return await testServerConnection(config.serverUrl, config.apiKey);
-  }
+  return await testSupabaseConnection(config?.supabaseUrl, config?.supabaseKey);
 }
 
 export async function performSyncUnified() {
-  const config = getSyncConfig();
-  if (config.provider === 'supabase') {
-    return await syncWithSupabase();
-  } else {
-    return await performSync();
-  }
+  return await syncWithSupabase();
 }
 
 export async function pullAllUnified() {
-  const config = getSyncConfig();
-  if (config.provider === 'supabase') {
-    return await pullAllFromSupabase();
-  } else {
-    return await pullAllFromServer();
-  }
-}
-
-// PHP Server fallback functions
-export async function testServerConnection(serverUrl, apiKey) {
-  if (!serverUrl || !serverUrl.trim()) throw new Error('لطفاً آدرس سرور را وارد کنید.');
-  const cleanUrl = serverUrl.trim();
-  const urlWithAction = cleanUrl.includes('?') ? `${cleanUrl}&action=ping` : `${cleanUrl}?action=ping`;
-  const headers = { 'Accept': 'application/json' };
-  if (apiKey && apiKey.trim()) {
-    headers['Authorization'] = `Bearer ${apiKey.trim()}`;
-    headers['X-API-Key'] = apiKey.trim();
-  }
-  const response = await fetch(urlWithAction, { method: 'GET', headers, cache: 'no-cache' });
-  if (!response.ok) throw new Error(`خطای سرور: HTTP ${response.status}`);
-  const data = await response.json();
-  if (!data.success) throw new Error(data.error || 'پاسخ نامعتبر از سرور');
-  return data;
-}
-
-export async function performSync() {
-  const config = getSyncConfig();
-  if (!config.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
-  const cleanUrl = config.serverUrl.trim();
-  const syncUrl = cleanUrl.includes('?') ? `${cleanUrl}&action=sync` : `${cleanUrl}?action=sync`;
-  const lastSyncTime = getLastSyncTime() || '1970-01-01 00:00:00';
-  const localWorkers = await db.workers.toArray();
-  const localLogs = await db.attendanceLogs.toArray();
-
-  const response = await fetch(syncUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-      ...(config.apiKey ? { 'Authorization': `Bearer ${config.apiKey.trim()}` } : {})
-    },
-    body: JSON.stringify({ lastSyncTime, changes: { workers: localWorkers, logs: localLogs } })
-  });
-
-  const resJson = await response.json();
-  if (!resJson.success) throw new Error(resJson.error || 'همگام‌سازی با خطا مواجه شد.');
-  setLastSyncTime(resJson.serverTime);
-  window.dispatchEvent(new CustomEvent('workshop-sync-complete', { detail: resJson }));
-  return { success: true, serverTime: resJson.serverTime };
-}
-
-export async function pullAllFromServer() {
-  const config = getSyncConfig();
-  if (!config.serverUrl) throw new Error('آدرس سرور تنظیم نشده است.');
-  const cleanUrl = config.serverUrl.trim();
-  const pullUrl = cleanUrl.includes('?') ? `${cleanUrl}&action=pull_all` : `${cleanUrl}?action=pull_all`;
-  const response = await fetch(pullUrl, {
-    headers: { ...(config.apiKey ? { 'Authorization': `Bearer ${config.apiKey.trim()}` } : {}) }
-  });
-  const resJson = await response.json();
-  if (!resJson.success || !resJson.data) throw new Error(resJson.error || 'داده‌ای دریافت نشد.');
-  const { workers, logs } = resJson.data;
-  const localAppUsers = await db.app_users.toArray();
-  const localWorkspaces = await db.workspaces.toArray();
-
-  if (appUsers.length === 0 && localAppUsers.length > 0) {
-    console.warn("Supabase returned empty app_users, but local has data. Check RLS! Skipping app_users clear.");
-  }
-  if (workspaces.length === 0 && localWorkspaces.length > 0) {
-    console.warn("Supabase returned empty workspaces, but local has data. Check RLS! Skipping workspaces clear.");
-  }
-
-  await db.transaction('rw', [db.workers, db.attendanceLogs, db.app_users, db.workspaces], async () => {
-    await db.workers.clear();
-    await db.attendanceLogs.clear();
-    if (!(appUsers.length === 0 && localAppUsers.length > 0)) {
-      await db.app_users.clear();
-    }
-    if (!(workspaces.length === 0 && localWorkspaces.length > 0)) {
-      await db.workspaces.clear();
-    }
-    
-    // Put synced app_users
-    for (const au of appUsers) {
-      await db.app_users.put(au);
-    }
-    // Put synced workspaces
-    for (const ws of workspaces) {
-      await db.workspaces.put(ws);
-    }
-
-    try {
-      const savedStr = localStorage.getItem('workshop_auth_session');
-      if (savedStr) {
-        const saved = JSON.parse(savedStr);
-        const matchingWs = workspaces.find(w => w.id === saved.workspace_id);
-        if (matchingWs && matchingWs.plan_tier && matchingWs.plan_tier !== saved.plan_tier) {
-          saved.plan_tier = matchingWs.plan_tier;
-          localStorage.setItem('workshop_auth_session', JSON.stringify(saved));
-          window.dispatchEvent(new CustomEvent('karsync_workspace_plan_updated', {
-            detail: { plan_tier: matchingWs.plan_tier, workspace_id: matchingWs.id }
-          }));
-        }
-      }
-    } catch (_) {}
-    if (workers) await db.workers.bulkAdd(workers);
-    if (logs) await db.attendanceLogs.bulkAdd(logs);
-  });
-  setLastSyncTime(resJson.serverTime);
-  window.dispatchEvent(new CustomEvent('workshop-sync-complete'));
-  return { success: true };
+  return await pullAllFromSupabase();
 }

@@ -139,6 +139,11 @@ db.version(24).stores({
   financialYears: 'id, projectId, title, calendarType, startDate, endDate, status, isDefault, createdAt'
 });
 
+db.version(25).stores({
+  syncOutbox: 'id, entity, recordId, op, updatedAt, retries',
+  tasks: 'id, project_id, parent_id, status, priority, due_date, group_id, updated_at, created_at'
+});
+
 // Helper to generate UUIDs
 export function generateId() {
   return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 9);
@@ -360,7 +365,7 @@ export async function purgeDummySeedWorkers() {
       if (raw) currentAuthUser = JSON.parse(raw);
     } catch (_) {}
 
-    const isLegacy = currentAuthUser?.id === '867f5819-e911-45f2-9d4f-d4a7f955ef5f' || (currentAuthUser?.email && currentAuthUser.email.toLowerCase() === 'afshineem@gmail.com');
+    const isLegacy = Boolean(currentAuthUser?.is_legacy_owner) || currentAuthUser?.id === '867f5819-e911-45f2-9d4f-d4a7f955ef5f';
     if (isLegacy) {
       // Purge any foreign tenant workers that leaked into legacy owner's local Dexie
       const allWorkers = await db.workers.toArray();
@@ -645,6 +650,33 @@ export async function wipeAllLocalData() {
         }
       }
     }
+  }
+}
+
+/**
+ * Keeps local IndexedDB audit_logs lightweight by retaining only the newest N records.
+ * Never deletes records from the remote Supabase archive.
+ */
+export async function pruneLocalAuditLogs(maxLocalLogs = 1000) {
+  try {
+    if (!db.audit_logs) return 0;
+    const total = await db.audit_logs.count();
+    if (total <= maxLocalLogs) return 0;
+    const excess = total - maxLocalLogs;
+    const allLogs = await db.audit_logs.toArray();
+    allLogs.sort((a, b) => {
+      const ta = a.created_at || a.createdAt || '';
+      const tb = b.created_at || b.createdAt || '';
+      return ta.localeCompare(tb);
+    });
+    const toDelete = allLogs.slice(0, excess).map((r) => r.id).filter(Boolean);
+    if (toDelete.length > 0) {
+      await db.audit_logs.bulkDelete(toDelete);
+    }
+    return toDelete.length;
+  } catch (err) {
+    console.warn('[AuditPrune] Failed to prune local audit logs:', err);
+    return 0;
   }
 }
 

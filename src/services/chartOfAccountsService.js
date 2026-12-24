@@ -359,6 +359,7 @@ export async function addAccountNode({
   };
 
   await db.chartOfAccounts.put(record);
+  import('./realtimeSync').then(({ pushChartOfAccountsLive }) => pushChartOfAccountsLive?.()).catch(() => {});
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('karsync:coa-sync'));
   }
@@ -375,6 +376,7 @@ export async function updateAccountNode(id, updates) {
     ...updates,
     updatedAt: now
   });
+  import('./realtimeSync').then(({ pushChartOfAccountsLive }) => pushChartOfAccountsLive?.()).catch(() => {});
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('karsync:coa-sync'));
   }
@@ -398,6 +400,7 @@ export async function deleteAccountNode(id) {
   }
 
   await db.chartOfAccounts.delete(id);
+  import('./realtimeSync').then(({ pushChartOfAccountsLive }) => pushChartOfAccountsLive?.()).catch(() => {});
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('karsync:coa-sync'));
   }
@@ -451,6 +454,7 @@ export async function resetChartOfAccountsToDefault(projectId = DEFAULT_PROJECT_
     }
   }
 
+  import('./realtimeSync').then(({ pushChartOfAccountsLive }) => pushChartOfAccountsLive?.()).catch(() => {});
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('karsync:coa-sync'));
   }

@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Users, Shield, Plus, X, Search, ShieldCheck, Edit, Trash2, ShieldBan, UserCog, Activity, UserPlus, Power, ShieldAlert, Key, Building2, Copy, Check } from 'lucide-react';
 import { db } from '../db/db';
 import { useAuth, hydrateUserFromRecord, serializeUserForSupabase } from '../context/AuthContext';
-import { supabase } from '../services/realtimeSync';
+import { supabase, getActiveSessionToken } from '../services/realtimeSync';
+import { hashPassword } from '../utils/passwordSecurity';
 import { logAuditAction, getSafeAuthContext, generateUUID } from '../services/auditLogger';
 import { generateWorkspaceCode, isLegacyWorkspaceCode } from '../utils/workspaceCode';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -312,7 +313,11 @@ export default function UsersSettingsTab() {
       };
 
       if (formData.password) {
-        rawUserData.password_hash = formData.password;
+        const cleanPass = String(formData.password).trim();
+        rawUserData.password_hash = cleanPass.startsWith('v1:') ? cleanPass : await hashPassword(cleanPass);
+        if (selectedUser) {
+          rawUserData.session_version = (selectedUser.session_version || 1) + 1;
+        }
       } else if (selectedUser) {
         rawUserData.password_hash = selectedUser.password_hash;
       }
@@ -330,6 +335,12 @@ export default function UsersSettingsTab() {
         if (selectedUser) {
            const { error } = await supabase.from('app_users').update(supabaseRow).eq('id', selectedUser.id);
            if (error) console.error("Failed to update user remotely:", error);
+           if (formData.password) {
+             await supabase.rpc('karsync_revoke_user_sessions', {
+               p_target_user_id: String(selectedUser.id),
+               p_session_token: getActiveSessionToken()
+             }).catch(() => {});
+           }
         } else {
            const { error } = await supabase.from('app_users').insert(supabaseRow);
            if (error) console.error("Failed to insert user remotely:", error);
@@ -380,6 +391,10 @@ export default function UsersSettingsTab() {
 
       if (db.app_users) await db.app_users.delete(userToDelete.id);
       if (navigator.onLine) {
+        await supabase.rpc('karsync_revoke_user_sessions', {
+          p_target_user_id: String(userToDelete.id),
+          p_session_token: getActiveSessionToken()
+        }).catch(() => {});
         await supabase.from('app_users').delete().eq('id', userToDelete.id);
         try {
           const allLocalUsers = await db.app_users.where('workspace_id').equals(safeAuth.workspaceId).toArray();
@@ -426,6 +441,13 @@ export default function UsersSettingsTab() {
           is_active: updated.is_active, 
           session_version: updated.session_version 
         }).eq('id', updated.id);
+
+        if (!updated.is_active) {
+          await supabase.rpc('karsync_revoke_user_sessions', {
+            p_target_user_id: String(updated.id),
+            p_session_token: getActiveSessionToken()
+          }).catch(() => {});
+        }
 
         try {
           const allLocalUsers = await db.app_users.where('workspace_id').equals(safeAuth.workspaceId).toArray();

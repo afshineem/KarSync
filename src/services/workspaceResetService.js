@@ -1,4 +1,4 @@
-import { supabase, pushAllExpenseCategoriesToCloud } from './realtimeSync';
+import { supabase, pushAllExpenseCategoriesToCloud, LEGACY_OWNER_UUID } from './realtimeSync';
 import { db, withImmutabilityBypass, ensureDefaultProjectExists, seedDefaultExpenseCategories, DEFAULT_PROJECT_ID } from '../db/db';
 
 /**
@@ -98,40 +98,47 @@ export async function performWorkspaceFactoryReset({ user }) {
 
   const userId = user.id || user.userId;
   const workspaceId = user.workspace_id;
-  const isLegacyOwner = userId === '867f5819-e911-45f2-9d4f-d4a7f955ef5f';
+  const isLegacyOwner = Boolean(user.is_legacy_owner) || userId === LEGACY_OWNER_UUID;
 
   console.log(`[WorkspaceReset] Starting complete factory reset for user: ${userId}, workspace: ${workspaceId}, legacy: ${isLegacyOwner}`);
 
   // 1. CLOUD WIPE (Strictly tenant-scoped; 100% zero-leakage guarantee)
   if (navigator.onLine && supabase) {
     try {
-      // 1.1 Workers Table
-      if (isLegacyOwner) {
-        await supabase.from('workers').delete().eq('user_id', '867f5819-e911-45f2-9d4f-d4a7f955ef5f');
-      } else if (userId) {
-        await supabase.from('workers').delete().eq('user_id', userId);
+      const targetUserId = isLegacyOwner ? LEGACY_OWNER_UUID : userId;
+
+      if (targetUserId) {
+        await supabase.from('workers').delete().eq('user_id', targetUserId);
+        await supabase.from('attendance_logs').delete().eq('user_id', targetUserId);
+        await supabase.from('expenses').delete().eq('user_id', targetUserId);
+        await supabase.from('expense_categories').delete().eq('user_id', targetUserId);
       }
 
-      // 1.2 Attendance Logs Table
-      if (isLegacyOwner) {
-        await supabase.from('attendance_logs').delete().eq('user_id', '867f5819-e911-45f2-9d4f-d4a7f955ef5f');
-      } else if (userId) {
-        await supabase.from('attendance_logs').delete().eq('user_id', userId);
+      // v1 hybrid row-level tables & workspace_settings (ignore if Step 1 SQL is not deployed yet)
+      const v1Tables = [
+        'payments',
+        'loans',
+        'cheques',
+        'chequebooks',
+        'contracts',
+        'treasury_incomes',
+        'account_transfers'
+      ];
+      for (const tbl of v1Tables) {
+        try {
+          if (workspaceId) {
+            await supabase.from(tbl).delete().eq('workspace_id', workspaceId);
+          } else if (targetUserId) {
+            await supabase.from(tbl).delete().eq('owner_id', targetUserId);
+          }
+        } catch (_) {}
       }
-
-      // 1.3 Expenses Table
-      if (isLegacyOwner) {
-        await supabase.from('expenses').delete().eq('user_id', '867f5819-e911-45f2-9d4f-d4a7f955ef5f');
-      } else if (userId) {
-        await supabase.from('expenses').delete().eq('user_id', userId);
-      }
-
-      // 1.4 Expense Categories Table
-      if (isLegacyOwner) {
-        await supabase.from('expense_categories').delete().eq('user_id', '867f5819-e911-45f2-9d4f-d4a7f955ef5f');
-      } else if (userId) {
-        await supabase.from('expense_categories').delete().eq('user_id', userId);
-      }
+      try {
+        const wsScope = isLegacyOwner ? 'legacy' : (workspaceId || targetUserId);
+        if (wsScope) {
+          await supabase.from('workspace_settings').delete().eq('workspace_scope', wsScope);
+        }
+      } catch (_) {}
 
       // 1.5 App Users (Team members & staff defined inside this workspace)
       if (workspaceId) {

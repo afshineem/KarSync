@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { db, withImmutabilityBypass, wipeAllLocalData } from '../db/db';
-import { supabase, pushWorkerMetadataLive } from '../services/realtimeSync';
+import { supabase, pushWorkerMetadataLive, isRpcUnavailableError, LEGACY_OWNER_UUID } from '../services/realtimeSync';
 import { pullAllFromSupabase } from '../services/syncService';
 import {
   readAccessTokenFromUrl,
@@ -320,10 +320,10 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // 3. Admin legacy/prototype fallback
+    // 3. Admin configured local fallback (no hardcoded 'admin' default)
     if (user.role === 'admin') {
       const adminCreds = getAdminCredentials();
-      const isValid = await verifyPassword(cleanPass, adminCreds.password || 'admin');
+      const isValid = adminCreds.password ? await verifyPassword(cleanPass, adminCreds.password) : false;
       if (isValid) {
         setIsScreenLocked(false);
         lastActivityRef.current = Date.now();
@@ -332,7 +332,8 @@ export function AuthProvider({ children }) {
     } else if (user.role === 'worker') {
       const workerCreds = getWorkerCredentialsMap()[user.id] || {};
       const expectedPass = normalizeDigits(workerCreds.password || '').trim();
-      if (expectedPass && cleanPass === expectedPass) {
+      const isWorkerValid = expectedPass && (cleanPass === expectedPass || await verifyPassword(cleanPass, workerCreds.password));
+      if (isWorkerValid) {
         setIsScreenLocked(false);
         lastActivityRef.current = Date.now();
         return { success: true };
@@ -515,6 +516,7 @@ export function AuthProvider({ children }) {
         companyName: profile?.company_name || 'کارگاه من',
         defaultCurrency: profile?.default_currency || 'IQD',
         onboardingCompleted: profile?.onboarding_completed ?? false,
+        is_legacy_owner: supabaseUser.id === LEGACY_OWNER_UUID,
         supabaseUser
       };
 
@@ -557,6 +559,68 @@ export function AuthProvider({ children }) {
           if (db.workspaces && savedUser.workspace_id) {
             const localWsList = await db.workspaces.toArray().catch(() => []);
             wsToUse = localWsList.find(w => w.id === savedUser.workspace_id) || null;
+          }
+
+          // v1.0.0 RPC Session Validation (skipped when offline so local sessions never get locked out)
+          let validatedByRpc = false;
+          if (navigator.onLine && savedUser.session_token) {
+            try {
+              const { data: valData, error: valErr } = await supabase.rpc('karsync_validate_session', {
+                p_session_token: savedUser.session_token
+              });
+              if (!valErr && valData) {
+                if (
+                  valData.ok === false &&
+                  ['revoked', 'account_blocked', 'workspace_suspended', 'session_expired'].includes(valData.error)
+                ) {
+                  localStorage.removeItem(AUTH_SESSION_KEY);
+                  if (db.current_session) await db.current_session.clear().catch(() => {});
+                  if (isMounted) setUser(null);
+                  return;
+                }
+                if (valData.ok === true) {
+                  validatedByRpc = true;
+                  if (valData.workspace) {
+                    wsToUse = { ...(wsToUse || {}), ...valData.workspace };
+                    if (db.workspaces) await db.workspaces.put(wsToUse).catch(() => {});
+                  }
+                  const ru = valData.user || {};
+                  const mergedSession = hydrateUserFromRecord({
+                    ...savedUser,
+                    role: ru.role || savedUser.role,
+                    name: ru.full_name || savedUser.name,
+                    permissions: ru.permissions ?? savedUser.permissions,
+                    can_edit_past_records: ru.can_edit_past_records ?? savedUser.can_edit_past_records,
+                    session_version: ru.session_version || savedUser.session_version,
+                    is_legacy_owner: Boolean(ru.is_legacy_owner ?? savedUser.is_legacy_owner),
+                    is_active: ru.is_active ?? true,
+                    session_token: savedUser.session_token,
+                    workspace_id: wsToUse?.id || savedUser.workspace_id,
+                    workspaceCode: wsToUse?.workspace_code || savedUser.workspaceCode,
+                    plan_tier: wsToUse?.plan_tier === 'premium' ? 'premium' : (wsToUse?.plan_tier || savedUser.plan_tier || 'basic'),
+                    is_suspended: wsToUse?.is_active === false
+                  });
+                  if (db.app_users && mergedSession.id && mergedSession.role !== 'worker') {
+                    const prevLocal = await db.app_users.get(mergedSession.id).catch(() => null);
+                    await db.app_users.put({
+                      ...(prevLocal || {}),
+                      ...mergedSession,
+                      password_hash: prevLocal?.password_hash || ''
+                    }).catch(() => {});
+                  }
+                  setUser(mergedSession);
+                  localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(mergedSession));
+                }
+              }
+            } catch (valEx) {
+              if (!isRpcUnavailableError(valEx)) {
+                console.warn('karsync_validate_session warning:', valEx);
+              }
+            }
+          }
+
+          if (validatedByRpc) {
+            return;
           }
 
           let regList = [];
@@ -846,7 +910,7 @@ export function AuthProvider({ children }) {
 
   const disableTwoFactor = async (currentPassword) => {
     const adminCreds = getAdminCredentials();
-    const isPassValid = await verifyPassword(currentPassword, adminCreds.password || 'admin');
+    const isPassValid = adminCreds.password ? await verifyPassword(currentPassword, adminCreds.password) : false;
     if (!isPassValid) {
       return { success: false, error: 'wrongPassword' };
     }
@@ -878,15 +942,21 @@ export function AuthProvider({ children }) {
     return {};
   };
 
-  // Save worker credentials locally and push to Supabase
+  // Save worker credentials locally (salted SHA-256 hash) and push to Supabase
   const setWorkerCredentials = async (workerId, username, password) => {
+    const cleanUser = username ? username.trim() : '';
+    const rawPass = password ? password.trim() : '';
+    const hashedPass = rawPass
+      ? (rawPass.startsWith('v1:') ? rawPass : await hashPassword(rawPass))
+      : '';
+
     const credsMap = getWorkerCredentialsMap();
-    if (!username && !password) {
+    if (!cleanUser && !hashedPass) {
       delete credsMap[workerId];
     } else {
       credsMap[workerId] = {
-        username: username.trim(),
-        password: password.trim()
+        username: cleanUser,
+        password: hashedPass
       };
     }
     const serialized = JSON.stringify(credsMap);
@@ -894,8 +964,8 @@ export function AuthProvider({ children }) {
 
     try {
       await db.workers.update(workerId, {
-        username: username ? username.trim() : '',
-        password: password ? password.trim() : ''
+        username: cleanUser,
+        password: hashedPass
       });
     } catch (_) {}
 
@@ -910,8 +980,8 @@ export function AuthProvider({ children }) {
               updated_at: new Date().toISOString()
             }),
           pushWorkerMetadataLive(workerId, {
-            username: username ? username.trim() : '',
-            password: password ? password.trim() : ''
+            username: cleanUser,
+            password: hashedPass
           })
         ]);
       } catch (err) {
@@ -1108,7 +1178,7 @@ export function AuthProvider({ children }) {
             }
           }
           const adminCreds = getAdminCredentials();
-          if (adminCreds && (cleanPass === adminCreds.password || cleanPass === 'admin')) {
+          if (adminCreds?.password && (await verifyPassword(cleanPass, adminCreds.password))) {
             const sessionUser = {
               role: 'admin',
               id: 'admin_local',
@@ -1197,9 +1267,111 @@ export function AuthProvider({ children }) {
       }
     }
     try {
-      // 1. Check workspace with resilient matching (supports modern 6-char random codes & legacy aliases)
-      let workspace = null;
       const cleanInputCode = normalizeWorkspaceCode(rawCode);
+
+      // 0.5 v1.0.0 Hardened RPC Staff/Worker Login (falls back only when offline or RPC not deployed yet)
+      if (navigator.onLine) {
+        const { data: rpcLogin, error: rpcErr } = await supabase.rpc('karsync_staff_login', {
+          p_workspace_code: cleanInputCode,
+          p_username: cleanUser,
+          p_password: cleanPass
+        });
+
+        if (!rpcErr && rpcLogin) {
+          if (rpcLogin.ok === true && rpcLogin.workspace && rpcLogin.user) {
+            resetLoginAttempts();
+            const wsObj = rpcLogin.workspace;
+            const rawRpcUser = rpcLogin.user;
+            const hydratedRpcUser = hydrateUserFromRecord(rawRpcUser);
+
+            if (db.workspaces) {
+              await db.workspaces.put(wsObj).catch(() => {});
+            }
+            if (db.app_users) {
+              await db.app_users.put({
+                ...hydratedRpcUser,
+                password_hash: rawRpcUser.password_hash || hydratedRpcUser.password_hash || '',
+                session_version: hydratedRpcUser.session_version || 1
+              }).catch(() => {});
+            }
+            if (hydratedRpcUser.role === 'worker' && rawRpcUser.password_hash) {
+              try {
+                const credsMap = getWorkerCredentialsMap();
+                credsMap[hydratedRpcUser.id] = { username: cleanUser, password: rawRpcUser.password_hash };
+                localStorage.setItem(WORKER_CREDS_KEY, JSON.stringify(credsMap));
+              } catch (_) {}
+            }
+
+            if (db.current_session) {
+              await db.current_session.clear().catch(() => {});
+              await db.current_session.put({
+                id: rpcLogin.session_token,
+                user_id: hydratedRpcUser.id,
+                workspace_id: wsObj.id,
+                session_token: rpcLogin.session_token,
+                last_active: new Date().toISOString()
+              }).catch(() => {});
+            }
+
+            const sessionUser = hydrateUserFromRecord({
+              id: hydratedRpcUser.id,
+              userId: hydratedRpcUser.id,
+              workerId: hydratedRpcUser.role === 'worker' ? hydratedRpcUser.id : undefined,
+              ownerUserId: wsObj.owner_id || rawRpcUser.owner_id || null,
+              owner_id: wsObj.owner_id || rawRpcUser.owner_id || null,
+              role: hydratedRpcUser.role,
+              name: hydratedRpcUser.full_name,
+              username: hydratedRpcUser.username,
+              workspace_id: wsObj.id,
+              workspaceCode: wsObj.workspace_code,
+              plan_tier: wsObj.plan_tier === 'premium' ? 'premium' : 'basic',
+              permissions: hydratedRpcUser.permissions || [],
+              can_edit_past_records: Boolean(hydratedRpcUser.can_edit_past_records),
+              has_all_projects_access: Boolean(hydratedRpcUser.has_all_projects_access),
+              allowed_project_ids: hydratedRpcUser.allowed_project_ids || [],
+              session_version: hydratedRpcUser.session_version || 1,
+              session_token: rpcLogin.session_token,
+              is_legacy_owner: Boolean(rawRpcUser.is_legacy_owner),
+              is_active: true,
+              via: hydratedRpcUser.role === 'worker' ? 'worker' : 'app_user'
+            });
+
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+            if (String(hydratedRpcUser.role || '').toLowerCase() !== 'admin') {
+              try { await supabase.auth.signOut({ scope: 'local' }); } catch (_) {}
+            }
+            await enforceDataIsolation(sessionUser.id, sessionUser.workspace_id);
+            setUser(sessionUser);
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+            if (hydratedRpcUser.role !== 'worker') {
+              pullAllFromSupabase().catch((err) => console.warn('Sync after staff login warning:', err));
+            }
+            return { success: true };
+          }
+
+          if (rpcLogin.ok === false) {
+            if (rpcLogin.error === 'workspace_suspended') {
+              recordFailedLogin();
+              return { success: false, error: 'workspaceSuspended' };
+            }
+            if (rpcLogin.error === 'account_blocked') {
+              recordFailedLogin();
+              return { success: false, error: 'accountBlocked' };
+            }
+            const rec = recordFailedLogin();
+            return {
+              success: false,
+              error: rec.isLocked ? 'rateLimited' : 'invalidCredentials',
+              remainingSeconds: rec.remainingSeconds
+            };
+          }
+        } else if (rpcErr && !isRpcUnavailableError(rpcErr)) {
+          console.warn('karsync_staff_login RPC error:', rpcErr);
+        }
+      }
+
+      // 1. Check workspace with resilient matching (offline fallback & pre-Step-1 SQL compatibility)
+      let workspace = null;
 
       if (db.workspaces) {
         try {
@@ -1361,7 +1533,8 @@ export function AuthProvider({ children }) {
         for (const [workerId, creds] of Object.entries(workerCredsMap)) {
           if (creds.username && normalizeUsername(creds.username) === cleanUser) {
             const storedPass = normalizeDigits(creds.password).trim();
-            if (storedPass === cleanPass) {
+            const isWorkerPassOk = storedPass && (storedPass === cleanPass || await verifyPassword(cleanPass, creds.password));
+            if (isWorkerPassOk) {
               let workerName = cleanUser;
               let isActive = true;
 
@@ -1404,7 +1577,7 @@ export function AuthProvider({ children }) {
                 is_active: true,
                 session_version: 1,
                 can_edit_past_records: false,
-                password_hash: cleanPass
+                password_hash: storedPass.startsWith('v1:') ? storedPass : await hashPassword(cleanPass)
               };
               break;
             }
@@ -1412,11 +1585,17 @@ export function AuthProvider({ children }) {
         }
       }
 
-      // 2.5 Check legacy admin credentials fallback (for prototype/local development)
+      // 2.5 Check configured local admin credentials (no hardcoded 'admin'/'admin' backdoor)
       const adminCreds = getAdminCredentials();
-      const isLegacyAdmin = (cleanUser === 'admin' && cleanPass === 'admin') || (cleanUser === adminCreds.username && cleanPass === adminCreds.password);
+      const isLegacyAdmin = Boolean(
+        adminCreds?.username &&
+        adminCreds?.password &&
+        cleanUser === adminCreds.username &&
+        (await verifyPassword(cleanPass, adminCreds.password))
+      );
 
       if (isLegacyAdmin) {
+        const hashedAdminPass = adminCreds.password.startsWith('v1:') ? adminCreds.password : await hashPassword(cleanPass);
         if (!appUser) {
           appUser = {
             id: 'admin_local',
@@ -1427,14 +1606,12 @@ export function AuthProvider({ children }) {
             is_active: true,
             session_version: 1,
             can_edit_past_records: true,
-            password_hash: cleanPass
+            password_hash: hashedAdminPass
           };
           if (db.app_users) await db.app_users.put(appUser);
-          if (navigator.onLine) supabase.from('app_users').upsert(appUser).then();
         } else if (!appUser.password_hash) {
-          appUser.password_hash = cleanPass;
+          appUser.password_hash = hashedAdminPass;
           if (db.app_users) await db.app_users.put(appUser);
-          if (navigator.onLine) supabase.from('app_users').update({ password_hash: cleanPass }).eq('id', appUser.id).then();
         }
       } else {
         // Authenticate appUser credentials
@@ -1928,7 +2105,7 @@ export function AuthProvider({ children }) {
   // Change Admin Password (with SHA-256 Hashing & Strength Validation)
   const changeAdminPassword = async (currentPassword, newPassword) => {
     const adminCreds = getAdminCredentials();
-    const isCurrentValid = await verifyPassword(currentPassword, adminCreds.password || 'admin');
+    const isCurrentValid = adminCreds.password ? await verifyPassword(currentPassword, adminCreds.password) : false;
     if (!isCurrentValid) {
       return { success: false, error: 'currentPasswordWrong' };
     }

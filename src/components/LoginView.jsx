@@ -261,7 +261,7 @@ export function LoginView({ theme, toggleTheme }) {
       orDivider: 'یان بە ئیمەیڵ و تێپەڕەوشە'
     },
     en: {
-      versionBadge: 'v0.9.5',
+      versionBadge: 'v1.0.0',
       brandSubtitle: 'Smart Workshop Attendance, Payroll & Financial Engineering Suite',
       heroBadge: 'Next-Gen Workshop & Project ERP',
       heroTitle: 'Unified Attendance, Payroll & Financial Ledger',

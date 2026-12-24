@@ -1,194 +1,146 @@
-import { useState, useCallback, useEffect } from 'react';
-import { supabase, getScopedTaskProjectId, unscopeTaskProjectId } from '../services/realtimeSync';
+import { useCallback, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, DEFAULT_PROJECT_ID } from '../db/db';
+import { enqueueSyncChange } from '../services/syncOutbox';
 
+function generateTaskId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+/**
+ * 100% Local-First Offline-Capable Tasks Hook.
+ * Backed by Dexie `db.tasks` + `useLiveQuery` (0ms UI latency, zero extra WebSocket channels).
+ * All mutations are queued via `db.syncOutbox` and synced via the unified workspace delta engine.
+ */
 export const useTasks = (projectId = null) => {
-  const [tasks, setTasks] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const targetPid = projectId || DEFAULT_PROJECT_ID;
 
-  // Read: دریافت لیست تسک‌ها با ایزولاسیون کامل فضای کاری و چندمستأجری
-  const fetchTasks = useCallback(async (pId = projectId) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const scopedPid = getScopedTaskProjectId(pId);
-      let query = supabase
-        .from('tasks')
-        .select('*')
-        .order('created_at', { ascending: false });
-      
-      // فیلتر بر اساس شناسه‌ی پروژه ایزوله‌شده به کارگاه
-      if (scopedPid) {
-        query = query.eq('project_id', scopedPid);
-      }
-      
-      const { data, error: fetchError } = await query;
-      
-      if (fetchError) throw fetchError;
-      
-      const cleaned = (data || []).map((t) => ({
-        ...t,
-        project_id: unscopeTaskProjectId(t.project_id)
-      }));
-      setTasks(cleaned);
-    } catch (err) {
-      console.error('Error fetching tasks:', err);
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
+  const liveTasks = useLiveQuery(async () => {
+    if (!db.tasks) return [];
+    const list = await db.tasks.toArray();
+    return list
+      .filter((t) => !t.deleted_at && !t.deletedAt && (!targetPid || !t.project_id || t.project_id === targetPid))
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  }, [targetPid]);
+
+  const tasks = useMemo(() => liveTasks || [], [liveTasks]);
+  const isLoading = liveTasks === undefined;
+
+  const fetchTasks = useCallback(async () => {
+    // Tasks are reactively served from local Dexie; trigger a silent delta pull only if online.
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      try {
+        const { pullRemoteChangesSilently } = await import('../services/realtimeSync');
+        await pullRemoteChangesSilently(false);
+      } catch (_) {}
     }
-  }, [projectId]);
+  }, []);
 
-  // Realtime Subscription: گوش دادن زنده به تغییرات جدول tasks صرفاً برای پروژه و کارگاه جاری
-  useEffect(() => {
-    const scopedTargetPid = getScopedTaskProjectId(projectId);
-    const channelName = `realtime-tasks-${scopedTargetPid}-${Math.random().toString(36).substring(7)}`;
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'tasks', filter: `project_id=eq.${scopedTargetPid}` },
-        (payload) => {
-          console.log('⚡ Realtime Task Change received:', payload.eventType, payload);
-          
-          if (payload.eventType === 'INSERT') {
-            const newTask = payload.new;
-            if (newTask.project_id === scopedTargetPid) {
-              const normalized = {
-                ...newTask,
-                project_id: unscopeTaskProjectId(newTask.project_id)
-              };
-              setTasks((prev) => {
-                if (prev.some((t) => t.id === normalized.id)) return prev;
-                return [normalized, ...prev];
-              });
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            const updated = payload.new;
-            if (updated.project_id === scopedTargetPid) {
-              const normalized = {
-                ...updated,
-                project_id: unscopeTaskProjectId(updated.project_id)
-              };
-              setTasks((prev) =>
-                prev.map((t) => (t.id === normalized.id ? { ...t, ...normalized } : t))
-              );
-            }
-          } else if (payload.eventType === 'DELETE') {
-            const deletedId = payload.old?.id;
-            if (deletedId) {
-              setTasks((prev) =>
-                prev.filter((t) => t.id !== deletedId && t.parent_id !== deletedId)
-              );
-            }
-          }
-        }
-      )
-      .subscribe((status) => {
-        if (status === 'CHANNEL_ERROR') {
-          console.warn('⚠️ Realtime channel status error for tasks');
-        } else {
-          console.log('📡 Realtime tasks channel status:', status);
-        }
-      });
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [projectId]);
-
-  // Create: ساخت تسک یا سابتسک جدید به صورت ایزوله‌شده
-  const addTask = async (taskData) => {
+  const addTask = useCallback(async (taskData) => {
     try {
-      const rawPid = taskData.project_id || projectId;
-      const scopedPid = getScopedTaskProjectId(rawPid);
-
-      const cleanData = {
+      setError(null);
+      const now = new Date().toISOString();
+      const cleanRecord = {
         ...taskData,
-        project_id: scopedPid,
+        id: taskData.id || generateTaskId(),
+        project_id: taskData.project_id || targetPid,
         status: taskData.status || 'not_started',
-        priority: taskData.priority || 'medium'
+        priority: taskData.priority || 'medium',
+        assignees: Array.isArray(taskData.assignees) ? taskData.assignees : [],
+        created_at: taskData.created_at || now,
+        updated_at: now,
+        deleted_at: null
       };
 
-      const { data, error: insertError } = await supabase
-        .from('tasks')
-        .insert([cleanData])
-        .select()
-        .single();
-
-      if (insertError) throw insertError;
-      
-      const normalized = {
-        ...data,
-        project_id: unscopeTaskProjectId(data.project_id)
-      };
-
-      // آپدیت کردن استیت لوکال برای رندر فوری
-      setTasks((prevTasks) => {
-        if (prevTasks.some((t) => t.id === normalized.id)) return prevTasks;
-        return [normalized, ...prevTasks];
+      if (db.tasks) {
+        await db.tasks.put(cleanRecord);
+      }
+      await enqueueSyncChange({
+        entity: 'tasks',
+        recordId: cleanRecord.id,
+        op: 'upsert',
+        data: cleanRecord,
+        updatedAt: now
       });
-      return { success: true, data: normalized };
+
+      return { success: true, data: cleanRecord };
     } catch (err) {
       console.error('Error adding task:', err);
       setError(err.message);
       return { success: false, error: err.message };
     }
-  };
+  }, [targetPid]);
 
-  // Update: ویرایش تسک (تغییر فیلدها، اولویت یا وضعیت)
-  const updateTask = async (taskId, updates) => {
+  const updateTask = useCallback(async (taskId, updates) => {
     try {
-      const payload = { ...updates };
-      if (payload.project_id) {
-        payload.project_id = getScopedTaskProjectId(payload.project_id);
-      }
-
-      const { data, error: updateError } = await supabase
-        .from('tasks')
-        .update(payload)
-        .eq('id', taskId)
-        .select()
-        .single();
-
-      if (updateError) throw updateError;
-
-      const normalized = {
-        ...data,
-        project_id: unscopeTaskProjectId(data.project_id)
+      setError(null);
+      if (!db.tasks) throw new Error('Tasks store not initialized');
+      const existing = await db.tasks.get(taskId);
+      const now = new Date().toISOString();
+      const updated = {
+        ...(existing || { id: taskId, project_id: targetPid }),
+        ...updates,
+        id: taskId,
+        project_id: updates.project_id || existing?.project_id || targetPid,
+        updated_at: now
       };
 
-      // آپدیت کردن استیت لوکال بلافاصله پس از موفقیت درخواست
-      setTasks((prevTasks) => 
-        prevTasks.map((t) => (t.id === taskId ? { ...t, ...normalized } : t))
-      );
-      return { success: true, data: normalized };
+      await db.tasks.put(updated);
+      await enqueueSyncChange({
+        entity: 'tasks',
+        recordId: taskId,
+        op: 'upsert',
+        data: updated,
+        updatedAt: now
+      });
+
+      return { success: true, data: updated };
     } catch (err) {
       console.error('Error updating task:', err);
       setError(err.message);
       return { success: false, error: err.message };
     }
-  };
+  }, [targetPid]);
 
-  // Delete: حذف تسک و حذف سابتسک‌های تابعه از استیت محلی
-  const deleteTask = async (taskId) => {
+  const deleteTask = useCallback(async (taskId) => {
     try {
-      const { error: deleteError } = await supabase
-        .from('tasks')
-        .delete()
-        .eq('id', taskId);
+      setError(null);
+      if (!db.tasks) throw new Error('Tasks store not initialized');
+      const now = new Date().toISOString();
+      const all = await db.tasks.toArray();
+      const targets = all.filter((t) => t.id === taskId || t.parent_id === taskId);
 
-      if (deleteError) throw deleteError;
+      for (const item of targets) {
+        const softDeleted = { ...item, deleted_at: now, updated_at: now };
+        await db.tasks.put(softDeleted);
+        await enqueueSyncChange({
+          entity: 'tasks',
+          recordId: item.id,
+          op: 'delete',
+          data: softDeleted,
+          updatedAt: now
+        });
+      }
 
-      // حذف تسک و زیرتسک‌های وابسته از استیت لوکال برای تغییر آنی در UI
-      setTasks((prevTasks) => prevTasks.filter((t) => t.id !== taskId && t.parent_id !== taskId));
       return { success: true };
     } catch (err) {
       console.error('Error deleting task:', err);
       setError(err.message);
       return { success: false, error: err.message };
     }
-  };
+  }, []);
+
+  const setTasks = useCallback(() => {
+    // No-op: tasks are driven reactively by Dexie useLiveQuery
+  }, []);
 
   return {
     tasks,

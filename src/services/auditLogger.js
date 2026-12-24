@@ -219,6 +219,13 @@ export async function logAuditAction(payload) {
         });
         console.log('✅ DEXIE WRITE SUCCESSFUL!');
       });
+      // Periodically keep local IndexedDB audit log table capped at 1000 newest entries
+      if (typeof window !== 'undefined') {
+        window.__karsyncAuditWrites = (window.__karsyncAuditWrites || 0) + 1;
+        if (window.__karsyncAuditWrites % 50 === 0) {
+          import('../db/db').then(({ pruneLocalAuditLogs }) => pruneLocalAuditLogs?.(1000)).catch(() => {});
+        }
+      }
     } else {
       console.error('🚨 DEXIE ERROR: db.audit_logs is undefined!');
     }

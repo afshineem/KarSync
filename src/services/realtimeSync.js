@@ -2,6 +2,14 @@ import { createClient } from '@supabase/supabase-js';
 import { db, getAttendanceLogId, cleanupDuplicateAttendanceLogs, purgeDummySeedWorkers, DEFAULT_PROJECT_ID, deduplicateExpenseCategories, wipeAllLocalData, withImmutabilityBypass, generateNextCategoryCode } from '../db/db';
 import { getSyncConfig, saveSyncConfig, setLastSyncTime, getLastSyncTime } from './syncService';
 import { roundCurrency } from '../utils/formatters';
+import {
+  registerOutboxHandlers,
+  enqueueSyncChange,
+  enqueueAttachmentUpload,
+  reconcileIncomingWithFinancialGuard,
+  flushSyncOutbox
+} from './syncOutbox';
+import { logAuditAction } from './auditLogger';
 
 const SUPABASE_URL = 'https://akeferuiyijsmgmjqnqc.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_mDz14UqQ3Qukv5RmWPlsVg_uxQg0XQk';
@@ -25,6 +33,60 @@ export function isValidUUID(val) {
   return typeof val === 'string' && UUID_REGEX.test(val.trim());
 }
 
+export function getActiveSessionToken() {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem('workshop_auth_session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.session_token || parsed?.sessionToken || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export function isRpcUnavailableError(err) {
+  if (!err) return false;
+  const code = String(err.code || err.status || '');
+  const msg = String(err.message || '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    code === '42P01' ||
+    code === '404' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
+const SYNC_WATERMARK_V2_PREFIX = 'karsync_sync_watermark_v2_';
+
+function loadV2Watermark(tenantScope = null) {
+  try {
+    if (typeof localStorage === 'undefined') return { tables: {}, settings: {} };
+    const scope = tenantScope || getActiveWorkspaceContext().tenantScope;
+    if (!scope || scope === 'sandbox') return { tables: {}, settings: {} };
+    const raw = localStorage.getItem(`${SYNC_WATERMARK_V2_PREFIX}${scope}`);
+    if (!raw) return { tables: {}, settings: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      tables: parsed?.tables && typeof parsed.tables === 'object' ? parsed.tables : {},
+      settings: parsed?.settings && typeof parsed.settings === 'object' ? parsed.settings : {}
+    };
+  } catch (_) {
+    return { tables: {}, settings: {} };
+  }
+}
+
+function saveV2Watermark(wm, tenantScope = null) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const scope = tenantScope || getActiveWorkspaceContext().tenantScope;
+    if (!scope || scope === 'sandbox') return;
+    localStorage.setItem(`${SYNC_WATERMARK_V2_PREFIX}${scope}`, JSON.stringify(wm));
+  } catch (_) {}
+}
+
 let isInitialized = false;
 let isInitialSyncInProgress = false;
 let realtimeChannel = null;
@@ -42,6 +104,8 @@ let lastKnownLogsInfo = null; // { sig, count, maxUpdatedAt }
 let lastFullReconcileTime = 0;
 let cachedCloudWorkerMetadata = null;
 let cachedCloudWorkerMetadataTime = 0;
+let isV1RpcUnavailableCached = false;
+let v1RpcCheckedAt = 0;
 
 const SYNC_WATERMARK_PREFIX = 'karsync_sync_watermark_v1_';
 
@@ -87,6 +151,7 @@ export function clearPersistedSyncWatermark(tenantScope = null) {
       const scope = tenantScope || getActiveWorkspaceContext().tenantScope;
       if (scope) {
         localStorage.removeItem(getSyncWatermarkStorageKey(scope));
+        localStorage.removeItem(`${SYNC_WATERMARK_V2_PREFIX}${scope}`);
       }
     }
   } catch (_) {}
@@ -96,6 +161,378 @@ export function clearPersistedSyncWatermark(tenantScope = null) {
   lastKnownLogsInfo = null;
   lastKnownLogsSig = null;
   lastFullReconcileTime = 0;
+}
+
+const V1_ENTITY_TO_DEXIE_TABLE = {
+  workers: 'workers',
+  attendance_logs: 'attendanceLogs',
+  payments: 'payments',
+  expenses: 'expenses',
+  loans: 'loans',
+  cheques: 'cheques',
+  chequebooks: 'chequebooks',
+  contracts: 'contracts',
+  treasury_incomes: 'treasuryIncomes',
+  account_transfers: 'accountTransfers',
+  tasks: 'tasks'
+};
+
+function mapV1RowToLocal(entity, row) {
+  if (!row || typeof row !== 'object') return null;
+  const payload = row.payload && typeof row.payload === 'object' ? row.payload : null;
+  if (entity === 'workers') {
+    if (payload && payload.id) {
+      return { ...payload, deletedAt: row.deleted_at ?? payload.deletedAt ?? null, updatedAt: row.updated_at || payload.updatedAt };
+    }
+    return {
+      id: row.id,
+      userId: row.owner_id || row.user_id || null,
+      projectId: row.project_id || DEFAULT_PROJECT_ID,
+      name: row.name || '',
+      phone: row.phone || '',
+      role: row.role || '',
+      dailyRate: Number(row.daily_rate) || 0,
+      overtimeHourlyRate: Number(row.overtime_hourly_rate) || 0,
+      isActive: Number(row.is_active) === 0 ? 0 : 1,
+      deletedAt: row.deleted_at || null,
+      updatedAt: row.updated_at || new Date().toISOString()
+    };
+  }
+  if (entity === 'attendance_logs') {
+    if (payload && payload.id) {
+      return { ...payload, deletedAt: row.deleted_at ?? payload.deletedAt ?? null, updatedAt: row.updated_at || payload.updatedAt };
+    }
+    return {
+      id: row.id,
+      userId: row.owner_id || row.user_id || null,
+      projectId: row.project_id || DEFAULT_PROJECT_ID,
+      workerId: row.worker_id || '',
+      date: row.date || '',
+      type: row.type || 'full',
+      overtimeHours: Number(row.overtime_hours) || 0,
+      calculatedDailyWage: Number(row.calculated_daily_wage) || 0,
+      calculatedOvertimeWage: Number(row.calculated_overtime_wage) || 0,
+      totalDayPay: Number(row.total_day_pay) || 0,
+      notes: row.notes || '',
+      isSettled: Boolean(row.is_settled),
+      settlementReceiptId: row.settlement_receipt_id || null,
+      approval_status: row.approval_status || null,
+      deletedAt: row.deleted_at || null,
+      updatedAt: row.updated_at || new Date().toISOString()
+    };
+  }
+  if (entity === 'tasks') {
+    return {
+      ...(payload || {}),
+      ...row,
+      deletedAt: row.deleted_at ?? payload?.deletedAt ?? null,
+      updatedAt: row.updated_at || payload?.updatedAt || new Date().toISOString()
+    };
+  }
+  // Envelope tables return payload merged with _deleted_at / _updated_at
+  const merged = { ...row };
+  if ('_deleted_at' in merged) {
+    merged.deletedAt = merged._deleted_at || merged.deletedAt || null;
+    delete merged._deleted_at;
+  }
+  if ('_updated_at' in merged) {
+    merged.updatedAt = merged._updated_at || merged.updatedAt || null;
+    delete merged._updated_at;
+  }
+  return merged;
+}
+
+export async function tryV1SyncProbe() {
+  if (!navigator.onLine) return { ok: false, offline: true };
+  if (isV1RpcUnavailableCached && Date.now() - v1RpcCheckedAt < 120000) {
+    return { ok: false, rpcUnavailable: true };
+  }
+  try {
+    const token = getActiveSessionToken();
+    const { data, error } = await supabase.rpc('karsync_sync_probe', {
+      p_session_token: token
+    });
+    if (error) {
+      if (isRpcUnavailableError(error)) {
+        isV1RpcUnavailableCached = true;
+        v1RpcCheckedAt = Date.now();
+        return { ok: false, rpcUnavailable: true };
+      }
+      return { ok: false, error: error.message };
+    }
+    if (data?.ok) {
+      isV1RpcUnavailableCached = false;
+      return data;
+    }
+    return { ok: false, error: data?.error || 'probe_rejected' };
+  } catch (err) {
+    return { ok: false, error: err?.message };
+  }
+}
+
+export async function tryV1PullDeltas(probeData, forceFull = false) {
+  if (!probeData?.ok || !navigator.onLine) return { ok: false };
+  const ctx = getActiveWorkspaceContext();
+  const wm = loadV2Watermark(ctx.tenantScope);
+  const serverTables = probeData.tables || {};
+  const serverSettings = probeData.settings || {};
+
+  const cursorsToPull = {};
+  for (const [tbl, info] of Object.entries(serverTables)) {
+    const prev = wm.tables[tbl];
+    const nextMax = info?.max_updated_at || '';
+    const nextCount = Number(info?.count || 0);
+    const changed = forceFull || !prev || prev.maxUpdatedAt !== nextMax || Number(prev.count || 0) !== nextCount;
+    if (changed) {
+      // Full table re-pull if count decreased (hard delete) or forced; otherwise delta cursor
+      const canDelta = !forceFull && prev?.maxUpdatedAt && nextCount >= Number(prev.count || 0);
+      cursorsToPull[tbl] = canDelta ? prev.maxUpdatedAt : null;
+    }
+  }
+
+  const settingKeysToPull = [];
+  for (const [key, upd] of Object.entries(serverSettings)) {
+    if (forceFull || wm.settings[key] !== String(upd || '')) {
+      settingKeysToPull.push(key);
+    }
+  }
+
+  if (Object.keys(cursorsToPull).length === 0 && settingKeysToPull.length === 0) {
+    return { ok: true, changed: false };
+  }
+
+  const token = getActiveSessionToken();
+  const { data, error } = await supabase.rpc('karsync_pull_deltas', {
+    p_session_token: token,
+    p_cursors: cursorsToPull,
+    p_setting_keys: settingKeysToPull.length > 0 ? settingKeysToPull : null
+  });
+
+  if (error) {
+    if (isRpcUnavailableError(error)) {
+      isV1RpcUnavailableCached = true;
+      v1RpcCheckedAt = Date.now();
+      return { ok: false, rpcUnavailable: true };
+    }
+    return { ok: false, error: error.message };
+  }
+  if (!data?.ok) return { ok: false, error: data?.error || 'pull_rejected' };
+
+  const tableData = data.tables || {};
+  const touchedEntities = new Set();
+
+  for (const [entity, rows] of Object.entries(tableData)) {
+    const dexieName = V1_ENTITY_TO_DEXIE_TABLE[entity];
+    if (!dexieName || !db[dexieName] || !Array.isArray(rows)) continue;
+    const tbl = db[dexieName];
+    for (const rawRow of rows) {
+      const localMapped = mapV1RowToLocal(entity, rawRow);
+      if (!localMapped || !localMapped.id) continue;
+      if (localMapped.deletedAt || localMapped.status === 'deleted') {
+        await tbl.delete(localMapped.id).catch(() => {});
+        touchedEntities.add(entity);
+        continue;
+      }
+      const existing = await tbl.get(localMapped.id).catch(() => null);
+      const resolved = await reconcileIncomingWithFinancialGuard(entity, existing, localMapped, logAuditAction);
+      if (resolved.winner === 'remote') {
+        await tbl.put(resolved.record).catch(() => {});
+        touchedEntities.add(entity);
+      }
+    }
+    if (serverTables[entity]) {
+      wm.tables[entity] = {
+        count: Number(serverTables[entity].count || 0),
+        maxUpdatedAt: serverTables[entity].max_updated_at || ''
+      };
+    }
+  }
+
+  // Apply updated workspace_settings documents to Dexie / localStorage
+  const settingsData = data.settings || {};
+  for (const [key, entry] of Object.entries(settingsData)) {
+    const val = entry?.value;
+    if (key === 'chart_of_accounts' && Array.isArray(val) && db.chartOfAccounts) {
+      for (const item of val) {
+        if (item?.id) await db.chartOfAccounts.put(item).catch(() => {});
+      }
+      window.dispatchEvent(new CustomEvent('workshop-coa-sync'));
+    } else if (key === 'financial_years' && Array.isArray(val) && db.financialYears) {
+      for (const item of val) {
+        if (item?.id) await db.financialYears.put(item).catch(() => {});
+      }
+      window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+    } else if (key === 'projects' && Array.isArray(val) && db.projects) {
+      for (const item of val) {
+        if (item?.id) await db.projects.put(item).catch(() => {});
+      }
+    } else if (key === 'project_sections' && Array.isArray(val) && db.projectSections) {
+      for (const item of val) {
+        if (item?.id) await db.projectSections.put(item).catch(() => {});
+      }
+    } else if (key === 'groups' && Array.isArray(val) && db.groups) {
+      for (const item of val) {
+        if (item?.id) await db.groups.put(item).catch(() => {});
+      }
+    } else if (key === 'expense_categories' && Array.isArray(val) && db.expenseCategories) {
+      for (const item of val) {
+        if (item?.id) await db.expenseCategories.put(item).catch(() => {});
+      }
+    } else if (key === 'financial_accounts' && Array.isArray(val) && db.financialAccounts) {
+      for (const item of val) {
+        if (item?.id) await db.financialAccounts.put(item).catch(() => {});
+      }
+    } else if (key === 'counterparties' && Array.isArray(val) && db.counterparties) {
+      for (const item of val) {
+        if (item?.id) await db.counterparties.put(item).catch(() => {});
+      }
+    } else if (key === 'worker_projects' && val && typeof val === 'object') {
+      try { saveWorkerProjectMap(val); } catch (_) {}
+    } else if (key === 'global_overdraft_policy' && val && typeof val === 'object') {
+      try { localStorage.setItem('workshop_global_overdraft_policy', JSON.stringify(val)); } catch (_) {}
+    }
+    if (serverSettings[key]) {
+      wm.settings[key] = String(serverSettings[key]);
+    }
+  }
+
+  saveV2Watermark(wm, ctx.tenantScope);
+
+  if (touchedEntities.has('expenses')) window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
+  if (touchedEntities.has('loans')) window.dispatchEvent(new CustomEvent('workshop-loans-sync'));
+  if (touchedEntities.has('cheques')) window.dispatchEvent(new CustomEvent('workshop-cheques-sync'));
+  if (touchedEntities.has('chequebooks')) window.dispatchEvent(new CustomEvent('workshop-chequebooks-sync'));
+  if (touchedEntities.has('contracts')) window.dispatchEvent(new CustomEvent('workshop-contracts-sync'));
+  if (touchedEntities.has('treasury_incomes')) window.dispatchEvent(new CustomEvent('workshop-incomes-sync'));
+  if (touchedEntities.has('account_transfers')) window.dispatchEvent(new CustomEvent('workshop-transfers-sync'));
+  if (touchedEntities.size > 0 || Object.keys(settingsData).length > 0) {
+    window.dispatchEvent(new CustomEvent('workshop-sync-complete'));
+  }
+
+  return { ok: true, changed: true, touchedEntities: Array.from(touchedEntities) };
+}
+
+export async function tryV1PushBatch({ rowMutations = [], settingDocs = [] } = {}) {
+  if (!navigator.onLine) return { ok: false, offline: true };
+  if (isV1RpcUnavailableCached && Date.now() - v1RpcCheckedAt < 120000) {
+    return { ok: false, rpcUnavailable: true };
+  }
+  try {
+    const token = getActiveSessionToken();
+    const { data, error } = await supabase.rpc('karsync_push_batch', {
+      p_session_token: token,
+      p_mutations: rowMutations.map((m) => ({
+        entity: m.entity,
+        op: m.op,
+        recordId: m.recordId,
+        data: m.data,
+        updatedAt: m.updatedAt
+      })),
+      p_settings: settingDocs
+        .map((s) => s.data)
+        .filter((d) => d && d.setting_key)
+    });
+    if (error) {
+      if (isRpcUnavailableError(error)) {
+        isV1RpcUnavailableCached = true;
+        v1RpcCheckedAt = Date.now();
+        return { ok: false, rpcUnavailable: true };
+      }
+      return { ok: false, error: error.message };
+    }
+    if (data?.ok) {
+      isV1RpcUnavailableCached = false;
+      return data;
+    }
+    return { ok: false, error: data?.error || 'push_rejected' };
+  } catch (err) {
+    return { ok: false, error: err?.message };
+  }
+}
+
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl).split(',');
+  const mimeMatch = parts[0]?.match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const binary = atob(parts[1] || '');
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+async function uploadDataUrlToStorage(dataUrl, prefix = 'receipt') {
+  if (!navigator.onLine || !dataUrl || !String(dataUrl).startsWith('data:image/')) return null;
+  try {
+    const blob = dataUrlToBlob(dataUrl);
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const ctx = getActiveWorkspaceContext();
+    const folder = ctx.workspaceId || ctx.userId || 'shared';
+    const filePath = `${folder}/${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { data, error } = await supabase.storage
+      .from('expense-receipts')
+      .upload(filePath, blob, {
+        cacheControl: '31536000',
+        contentType: blob.type,
+        upsert: true
+      });
+    if (error || !data?.path) return null;
+    const { data: pub } = supabase.storage.from('expense-receipts').getPublicUrl(data.path);
+    return pub?.publicUrl || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+let isMigratingAttachments = false;
+/**
+ * Gentle background migration: queues up to 5 inline Base64 images from expenses/cheques
+ * per online session to move them to Supabase Storage (`expense-receipts`) and slash DB egress.
+ */
+export async function migrateInlineAttachmentsToStorage() {
+  if (isMigratingAttachments || !navigator.onLine) return;
+  isMigratingAttachments = true;
+  let queued = 0;
+  const MAX_PER_PASS = 5;
+  try {
+    if (db.expenses) {
+      const expenses = await db.expenses.toArray();
+      for (const exp of expenses) {
+        if (queued >= MAX_PER_PASS) break;
+        if (typeof exp.receiptUrl === 'string' && exp.receiptUrl.startsWith('data:image/')) {
+          await enqueueAttachmentUpload({
+            targetTable: 'expenses',
+            recordId: exp.id,
+            fieldName: 'receiptUrl',
+            dataUrl: exp.receiptUrl,
+            prefix: 'receipt'
+          });
+          queued++;
+        }
+      }
+    }
+    if (queued < MAX_PER_PASS && db.cheques) {
+      const cheques = await db.cheques.toArray();
+      for (const chk of cheques) {
+        if (queued >= MAX_PER_PASS) break;
+        if (typeof chk.imageUrl === 'string' && chk.imageUrl.startsWith('data:image/')) {
+          await enqueueAttachmentUpload({
+            targetTable: 'cheques',
+            recordId: chk.id,
+            fieldName: 'imageUrl',
+            dataUrl: chk.imageUrl,
+            prefix: 'cheque'
+          });
+          queued++;
+        }
+      }
+    }
+  } catch (_) {
+  } finally {
+    isMigratingAttachments = false;
+  }
 }
 
 function upsertTrackedSetting(row) {
@@ -156,13 +593,6 @@ const PENDING_DELETED_ACCOUNTS_KEY = 'workshop_pending_deleted_accounts';
 const PENDING_DELETED_INCOMES_KEY = 'workshop_pending_deleted_incomes';
 export const WORKER_PROJECTS_STORAGE_KEY = 'workshop_worker_projects';
 
-export const LEAKED_CROSS_TENANT_WORKER_IDS = new Set([
-  'id_muzvc13b_evoe0jd', // میلاد
-  'id_muzvaj1c_50cuozg', // عابد
-  'id_muzvha1a_j707h0t', // بهمن
-  'id_muzvb60z_a976gvh'  // هاوکار
-]);
-
 export function getActiveWorkspaceContext() {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem("workshop_auth_session") : null;
@@ -173,17 +603,17 @@ export function getActiveWorkspaceContext() {
       const actorUserId = user.id || user.userId || null;
       const ownerUserId = user.ownerUserId || user.owner_id || null;
       const rawUserId = (isSubAccount && ownerUserId) ? ownerUserId : actorUserId;
-      
-      const isLegacyOwner = 
+
+      const isLegacyOwner =
+        Boolean(user.is_legacy_owner) ||
         rawUserId === LEGACY_OWNER_UUID ||
         ownerUserId === LEGACY_OWNER_UUID ||
-        (user.email && user.email.toLowerCase() === "afshineem@gmail.com") ||
         actorUserId === "admin_local";
 
       // Canonical Supabase owner UUID (never 'admin_local' when pushing to UUID columns)
       const userId = isLegacyOwner ? LEGACY_OWNER_UUID : rawUserId;
       const tenantScope = isLegacyOwner ? 'legacy' : (workspaceId || userId || 'sandbox');
-      
+
       return {
         workspaceId,
         userId,
@@ -775,7 +1205,13 @@ export async function initRealtimeSync() {
   if (isInitialized) return;
   isInitialized = true;
 
-  console.log('🔄 Initializing Egress-Optimized Supabase Realtime Sync...');
+  console.log('🔄 Initializing Egress-Optimized Supabase Realtime Sync (v1.0.0 Hybrid)...');
+
+  // Register outbox network handlers once (avoids circular imports)
+  registerOutboxHandlers({
+    flushBatch: tryV1PushBatch,
+    uploadDataUrl: uploadDataUrlToStorage
+  });
 
   // Resolve sub-account workspace owner context before subscribing/syncing
   try {
@@ -789,16 +1225,20 @@ export async function initRealtimeSync() {
   scheduleAdaptiveBackgroundSync();
 
   // Sync automatically when browser comes back online
-  window.addEventListener('online', () => {
-    console.log('🌐 Internet connection restored. Reconnecting Realtime & checking remote versions...');
+  window.addEventListener('online', async () => {
+    console.log('🌐 Internet connection restored. Flushing outbox & checking remote deltas...');
     realtimeReconnectAttempts = 0;
     subscribeToRealtime();
+    try {
+      await flushSyncOutbox();
+    } catch (_) {}
     if (hasPendingLocalDeletions()) {
-      flushPendingDeletions().catch(() => {});
+      await flushPendingDeletions().catch(() => {});
     }
     if (!isInitialSyncInProgress) {
       pullRemoteChangesSilently(false).catch(() => {});
     }
+    migrateInlineAttachmentsToStorage().catch(() => {});
   });
 
   window.addEventListener('offline', () => {
@@ -807,15 +1247,18 @@ export async function initRealtimeSync() {
 
   // Mobile / Tab visibility & focus recovery (debounced to prevent burst queries):
   let lastResumeCheckAt = 0;
-  const handleAppResume = (reason) => {
+  const handleAppResume = async (reason) => {
     if (!navigator.onLine || isInitialSyncInProgress) return;
     const now = Date.now();
     if (now - lastResumeCheckAt < 15000) return;
     lastResumeCheckAt = now;
-    console.log(`📱 App resumed (${reason}). Checking WebSocket & remote versions...`);
+    console.log(`📱 App resumed (${reason}). Flushing outbox & checking remote deltas...`);
     ensureRealtimeConnected();
+    try {
+      await flushSyncOutbox();
+    } catch (_) {}
     if (hasPendingLocalDeletions()) {
-      flushPendingDeletions().catch(() => {});
+      await flushPendingDeletions().catch(() => {});
     }
     pullRemoteChangesSilently(false).catch(() => {});
   };
@@ -835,10 +1278,16 @@ export async function initRealtimeSync() {
   try {
     await purgeDummySeedWorkers();
     await cleanupDuplicateAttendanceLogs();
+    await flushSyncOutbox().catch(() => {});
     if (hasPendingLocalDeletions()) {
       await flushPendingDeletions();
     }
     await autoInitialSync();
+    if (navigator.onLine) {
+      setTimeout(() => {
+        migrateInlineAttachmentsToStorage().catch(() => {});
+      }, 4500);
+    }
   } catch (err) {
     console.warn('Initial sync deferred (offline or connection issue):', err.message);
   } finally {
@@ -1032,7 +1481,7 @@ export async function reconcileCloudIntoLocal(cloudWorkers, cloudLogs, options =
       const cloudWorkerIds = new Set(tenantWorkers.map(w => w.id));
       const localWorkers = await db.workers.toArray();
       for (const lw of localWorkers) {
-        if (isForeignToActiveContext(lw.userId, ctx) || (!ctx.isLegacyOwner && LEAKED_CROSS_TENANT_WORKER_IDS.has(lw.id)) || (!cloudWorkerIds.has(lw.id) && !ctx.isLegacyOwner && (!lw.userId || lw.userId !== ctx.userId))) {
+        if (isForeignToActiveContext(lw.userId, ctx) || (!cloudWorkerIds.has(lw.id) && !ctx.isLegacyOwner && (!lw.userId || lw.userId !== ctx.userId))) {
           await db.workers.delete(lw.id).catch(() => {});
           await db.attendanceLogs.where('workerId').equals(lw.id).delete().catch(() => {});
         }
@@ -1050,7 +1499,7 @@ export async function reconcileCloudIntoLocal(cloudWorkers, cloudLogs, options =
 
     // 1. Reconcile Workers
     for (const w of tenantWorkers) {
-      if (isForeignToActiveContext(w.user_id, ctx) || (!ctx.isLegacyOwner && LEAKED_CROSS_TENANT_WORKER_IDS.has(w.id))) {
+      if (isForeignToActiveContext(w.user_id, ctx)) {
         await db.workers.delete(w.id).catch(() => {});
         await db.attendanceLogs.where('workerId').equals(w.id).delete().catch(() => {});
         continue;
@@ -1256,7 +1705,7 @@ export async function reconcileCloudIntoLocal(cloudWorkers, cloudLogs, options =
         // Non-legacy tenant: purge foreign/orphaned workers from local Dexie and only push legit un-synced workers owned by this tenant
         const cloudWorkerIds = new Set(tenantWorkers.map(w => w.id));
         for (const lw of currentLocalWorkers) {
-          if (LEAKED_CROSS_TENANT_WORKER_IDS.has(lw.id) || isForeignToActiveContext(lw.userId, ctx)) {
+          if (isForeignToActiveContext(lw.userId, ctx)) {
             await db.workers.delete(lw.id).catch(() => {});
             await db.attendanceLogs.where('workerId').equals(lw.id).delete().catch(() => {});
             if (db.payments) {
@@ -1454,10 +1903,10 @@ function subscribeToRealtime() {
       } else if (payload.new) {
         const w = payload.new;
         const ctx = getActiveWorkspaceContext();
-        if (isForeignToActiveContext(w.user_id, ctx) || (!ctx.isLegacyOwner && LEAKED_CROSS_TENANT_WORKER_IDS.has(w.id))) {
+        if (isForeignToActiveContext(w.user_id, ctx)) {
           await db.workers.delete(w.id).catch(() => {});
           await db.attendanceLogs.where('workerId').equals(w.id).delete().catch(() => {});
-          return; // Ignore worker change from other tenants or blacklisted IDs
+          return; // Ignore worker change from other tenants
         }
         if (w.deleted_at) {
           await db.workers.delete(w.id);
@@ -3008,6 +3457,8 @@ function getTrackedSettingsSpec() {
     { key: getScopedSettingKey('app_cheques'), pull: () => pullChequesLive(true) },
     { key: getScopedSettingKey('app_chequebooks'), pull: () => pullChequebooksLive(true) },
     { key: getScopedSettingKey('app_contracts'), pull: () => pullContractsLive(true) },
+    { key: getScopedSettingKey('app_chart_of_accounts'), pull: () => pullChartOfAccountsLive(true) },
+    { key: getScopedSettingKey('app_financial_years'), pull: () => pullFinancialYearsLive(true) },
     { key: getScopedSettingKey('app_global_overdraft_policy'), pull: () => pullGlobalOverdraftPolicyLive() }
   ];
 }
@@ -3137,10 +3588,9 @@ async function pullWorkersAndLogsNow(opts = {}) {
 
 /**
  * Egress-Optimized Background Silent Sync:
- * - In normal mode (force = false): runs 3 tiny metadata-only version queries (~500 bytes total)
- *   and ONLY downloads tables/settings keys whose remote version actually changed (using delta sync for workers/logs)!
+ * - First tries v1.0.0 Hybrid RPC Delta Sync (`karsync_sync_probe` -> `karsync_pull_deltas`)
+ * - Gracefully falls back to legacy REST metadata probe if Step 1 SQL is not deployed yet
  * - NEVER performs blind periodic full-database sweeps.
- * - In forced mode (force = true, manual Sync button) or cold boot (lastFullReconcileTime === 0): reconciles all entities and re-primes baseline.
  */
 export async function pullRemoteChangesSilently(force = false, opts = {}) {
   const { bypassInitialGuard = false, bypassCooldown = false } = opts || {};
@@ -3157,6 +3607,19 @@ export async function pullRemoteChangesSilently(force = false, opts = {}) {
     await ensureSubAccountOwnerContext();
     const ctx = getActiveWorkspaceContext();
     if (!ctx.userId && !ctx.isLegacyOwner) return;
+
+    // 1. Try v1.0.0 RPC Hybrid Delta Sync (single lightweight probe + single delta payload)
+    try {
+      const probeRes = await tryV1SyncProbe();
+      if (probeRes && probeRes.ok) {
+        const deltaApplied = await tryV1PullDeltas(probeRes, force || lastFullReconcileTime === 0);
+        if (deltaApplied?.ok) {
+          lastFullReconcileTime = Date.now();
+          return;
+        }
+      }
+      // If probe explicitly succeeded with unauthenticated/no-RPC fallback handled below
+    } catch (_) {}
 
     const needsFullSweep = force || lastFullReconcileTime === 0;
 
@@ -3178,13 +3641,15 @@ export async function pullRemoteChangesSilently(force = false, opts = {}) {
       await pullChequesLive(true, true);
       await pullChequebooksLive(true, true);
       await pullContractsLive(true, true);
+      await pullChartOfAccountsLive(true);
+      await pullFinancialYearsLive(true);
       await pullGlobalOverdraftPolicyLive();
       lastFullReconcileTime = Date.now();
       await primeRemoteVersionBaseline().catch(() => {});
       return;
     }
 
-    // Lightweight Metadata Version Probe (~500 bytes instead of downloading full JSON blobs)
+    // Legacy Fallback: Lightweight Metadata Version Probe (~500 bytes instead of downloading full JSON blobs)
     const specs = getTrackedSettingsSpec();
     const keys = specs.map((s) => s.key);
     const specMap = new Map(specs.map((s) => [s.key, s.pull]));
@@ -3258,13 +3723,21 @@ export async function pushAllProjectsAndSectionsLive() {
  */
 export async function pushLogsLive(logs) {
   if (!logs || logs.length === 0) return;
-  
-  // Proactively clear any pending deletion locks for these logs
-  logs.forEach(l => {
+
+  const nowIso = new Date().toISOString();
+  // Proactively clear any pending deletion locks for these logs & enqueue for v1 delta sync
+  for (const l of logs) {
     const canonicalId = getAttendanceLogId(l.workerId, l.date);
     clearPendingLogDeletion(canonicalId);
     if (l.id) clearPendingLogDeletion(l.id);
-  });
+    await enqueueSyncChange({
+      entity: 'attendance_logs',
+      recordId: canonicalId,
+      op: 'upsert',
+      data: { ...l, id: canonicalId, deletedAt: null, updatedAt: l.updatedAt || nowIso },
+      updatedAt: l.updatedAt || nowIso
+    });
+  }
 
   if (!navigator.onLine) return;
 
@@ -3303,7 +3776,7 @@ export async function pushLogsLive(logs) {
       total_day_pay: roundCurrency(l.totalDayPay, l.currency),
       notes: finalNotes || null,
       deleted_at: null,
-      updated_at: new Date().toISOString()
+      updated_at: nowIso
     };
   });
 
@@ -3328,8 +3801,8 @@ export async function pushWorkerLive(w) {
 
   await ensureSubAccountOwnerContext();
   const ctx = getActiveWorkspaceContext();
-  if (isForeignToActiveContext(w.userId, ctx) || (!ctx.isLegacyOwner && LEAKED_CROSS_TENANT_WORKER_IDS.has(w.id))) {
-    console.warn(`[Sync] Blocked pushWorkerLive: worker ${w.id} is foreign or blacklisted`);
+  if (isForeignToActiveContext(w.userId, ctx)) {
+    console.warn(`[Sync] Blocked pushWorkerLive: worker ${w.id} is foreign to active tenant`);
     return;
   }
 
@@ -3339,6 +3812,14 @@ export async function pushWorkerLive(w) {
 
   // Sync worker metadata (await to ensure cloud metadata is updated before broadcasting)
   const now = w.updatedAt || new Date().toISOString();
+  await enqueueSyncChange({
+    entity: 'workers',
+    recordId: w.id,
+    op: w.deletedAt ? 'delete' : 'upsert',
+    data: { ...w, updatedAt: now },
+    updatedAt: now
+  });
+
   await pushWorkerMetadataLive(w.id, {
     groupId: w.groupId || null,
     teamRole: w.teamRole || 'Worker',
@@ -3398,6 +3879,7 @@ export async function pushWorkerLive(w) {
  */
 export async function pushWorkersLive(workers) {
   if (!workers || workers.length === 0) return;
+  const nowIso = new Date().toISOString();
   workers.forEach(w => clearPendingWorkerDeletion(w.id));
 
   const map = getWorkerProjectMap();
@@ -3415,14 +3897,24 @@ export async function pushWorkersLive(workers) {
 
   syncAllWorkerMetadataToCloud().catch(console.warn);
 
-  if (!navigator.onLine) return;
-
   await ensureSubAccountOwnerContext();
   const ctx = getActiveWorkspaceContext();
   const canonicalOwnerId = resolveCanonicalOwnerUserId(ctx);
 
-  const eligibleWorkers = workers.filter(w => !isForeignToActiveContext(w.userId, ctx) && (ctx.isLegacyOwner || !LEAKED_CROSS_TENANT_WORKER_IDS.has(w.id)));
+  const eligibleWorkers = workers.filter(w => !isForeignToActiveContext(w.userId, ctx));
   if (eligibleWorkers.length === 0) return;
+
+  for (const w of eligibleWorkers) {
+    await enqueueSyncChange({
+      entity: 'workers',
+      recordId: w.id,
+      op: w.deletedAt ? 'delete' : 'upsert',
+      data: { ...w, updatedAt: w.updatedAt || nowIso },
+      updatedAt: w.updatedAt || nowIso
+    });
+  }
+
+  if (!navigator.onLine) return;
 
   const payload = eligibleWorkers.map(w => ({
     id: w.id,
@@ -3434,7 +3926,7 @@ export async function pushWorkersLive(workers) {
     overtime_hourly_rate: Number(w.overtimeHourlyRate) || 0,
     is_active: Number(w.isActive) === 0 ? 0 : 1,
     deleted_at: w.deletedAt || null,
-    updated_at: new Date().toISOString()
+    updated_at: nowIso
   }));
 
   try {
@@ -3454,9 +3946,10 @@ export async function pushWorkersLive(workers) {
  */
 export async function deleteLogLive(logId) {
   if (!logId) return;
+  let local = null;
   // Safety guard: Never delete settled logs
   try {
-    const local = await db.attendanceLogs.get(logId);
+    local = await db.attendanceLogs.get(logId);
     if (local && (local.isSettled || local.settlementReceiptId)) {
       console.warn(`[SAFETY] Refusing live delete for settled attendance log: ${logId}`);
       return;
@@ -3471,10 +3964,17 @@ export async function deleteLogLive(logId) {
     }
   } catch (_) {}
 
+  const now = new Date().toISOString();
   recordPendingLogDeletion(logId);
+  await enqueueSyncChange({
+    entity: 'attendance_logs',
+    recordId: logId,
+    op: 'delete',
+    data: { ...(local || { id: logId }), deletedAt: now, updatedAt: now },
+    updatedAt: now
+  });
   if (!navigator.onLine) return;
   try {
-    const now = new Date().toISOString();
     await supabase.from('attendance_logs').update({ deleted_at: now, updated_at: now }).eq('id', logId);
     clearPendingLogDeletion(logId);
     broadcastSyncEvent('logs');
@@ -3488,11 +3988,18 @@ export async function deleteLogLive(logId) {
  */
 export async function deleteWorkerLive(workerId) {
   if (!workerId) return;
+  const now = new Date().toISOString();
   recordPendingWorkerDeletion(workerId);
   removeWorkerProjectMapLive(workerId).catch(console.warn);
+  await enqueueSyncChange({
+    entity: 'workers',
+    recordId: workerId,
+    op: 'delete',
+    data: { id: workerId, deletedAt: now, updatedAt: now },
+    updatedAt: now
+  });
   if (!navigator.onLine) return;
   try {
-    const now = new Date().toISOString();
     await Promise.all([
       supabase.from('workers').update({ deleted_at: now, updated_at: now }).eq('id', workerId),
       supabase.from('attendance_logs').update({ deleted_at: now, updated_at: now }).eq('worker_id', workerId)
@@ -3508,19 +4015,41 @@ export async function deleteWorkerLive(workerId) {
  * Push all local payments to Supabase settings with safe cloud merge and deletion reconciliation
  */
 export async function pushPaymentsLive() {
-  if (!navigator.onLine) return;
   try {
     await ensureSubAccountOwnerContext();
     const ctx = getActiveWorkspaceContext();
     const localPayments = await db.payments.toArray();
     const pendingDeleted = new Set(getPendingDeletedPayments());
+    const nowIso = new Date().toISOString();
     const filteredLocal = localPayments.filter(p => {
       if (pendingDeleted.has(p.id)) return false;
       if (p.userId && p.userId !== 'default_user' && isForeignToActiveContext(p.userId, ctx)) return false;
       return true;
     });
 
-    // Fetch latest cloud payments to safely merge
+    // Queue active & deleted payments in v1 syncOutbox (works offline too)
+    for (const lp of filteredLocal) {
+      await enqueueSyncChange({
+        entity: 'payments',
+        recordId: lp.id,
+        op: 'upsert',
+        data: { ...lp, amount: roundCurrency(lp.amount, lp.currency), updatedAt: lp.updatedAt || nowIso },
+        updatedAt: lp.updatedAt || nowIso
+      });
+    }
+    for (const delId of pendingDeleted) {
+      await enqueueSyncChange({
+        entity: 'payments',
+        recordId: delId,
+        op: 'delete',
+        data: { id: delId, deletedAt: nowIso, updatedAt: nowIso },
+        updatedAt: nowIso
+      });
+    }
+
+    if (!navigator.onLine) return;
+
+    // Fetch latest cloud payments to safely merge (legacy fallback)
     const { data } = await supabase
       .from('settings')
       .select('setting_value')
@@ -3554,7 +4083,6 @@ export async function pushPaymentsLive() {
       amount: roundCurrency(p.amount, p.currency)
     }));
 
-    const nowIso = new Date().toISOString();
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_payments'),
       setting_value: JSON.stringify(mergedList),
@@ -4020,7 +4548,27 @@ export async function pullExpensesLive(force = false) {
  */
 export async function pushExpenseLive(expense) {
   if (!expense) return;
-  await db.expenses.put(expense);
+  const nowIso = new Date().toISOString();
+  const stamped = { ...expense, updatedAt: expense.updatedAt || nowIso };
+  await db.expenses.put(stamped);
+
+  // Queue mutation for v1 RPC batch sync (works offline & online)
+  await enqueueSyncChange({
+    entity: 'expenses',
+    recordId: stamped.id,
+    op: stamped.deletedAt ? 'delete' : 'upsert',
+    data: stamped,
+    updatedAt: stamped.updatedAt
+  });
+  if (typeof stamped.receiptUrl === 'string' && stamped.receiptUrl.startsWith('data:image/')) {
+    enqueueAttachmentUpload({
+      targetTable: 'expenses',
+      recordId: stamped.id,
+      fieldName: 'receiptUrl',
+      dataUrl: stamped.receiptUrl,
+      prefix: 'receipt'
+    }).catch(() => {});
+  }
 
   if (!navigator.onLine) return;
   try {
@@ -4028,7 +4576,7 @@ export async function pushExpenseLive(expense) {
     const pendingDeleted = new Set(getPendingDeletedExpenses());
     const filteredLocal = localExpenses.filter(e => !pendingDeleted.has(e.id));
 
-    // Layer A: Update Supabase 'settings' key 'app_expenses'
+    // Legacy fallback: update Supabase 'settings' key 'app_expenses' while Step 1/2 rollout is active
     const { data: sData } = await supabase
       .from('settings')
       .select('setting_value')
@@ -4054,12 +4602,11 @@ export async function pushExpenseLive(expense) {
       }
     }
 
-    if (expense && !pendingDeleted.has(expense.id)) {
-      mergedMap.set(expense.id, expense);
+    if (stamped && !pendingDeleted.has(stamped.id)) {
+      mergedMap.set(stamped.id, stamped);
     }
 
     const mergedList = Array.from(mergedMap.values());
-    const nowIso = new Date().toISOString();
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_expenses'),
       setting_value: JSON.stringify(mergedList),
@@ -4067,35 +4614,8 @@ export async function pushExpenseLive(expense) {
     });
     lastKnownSettingVersions.set(getScopedSettingKey('app_expenses'), nowIso);
 
-    // Layer B: Also attempt upsert to 'expenses' table if available
-    try {
-      const canonicalOwnerId = resolveCanonicalOwnerUserId();
-      const payload = {
-        id: expense.id,
-        project_id: expense.projectId,
-        user_id: canonicalOwnerId || (isValidUUID(expense.userId) ? expense.userId : null),
-        section_id: expense.sectionId || null,
-        category_id: expense.categoryId || null,
-        person_id: expense.personId || null,
-        person_name: expense.personName || null,
-        title: expense.title,
-        amount: Number(expense.amount) || 0,
-        currency: expense.currency || 'IQD',
-        payment_status: expense.paymentStatus || 'paid',
-        payment_method: expense.paymentMethod || 'cash',
-        receipt_url: expense.receiptUrl || null,
-        description: expense.description || null,
-        deleted_at: expense.deletedAt || null,
-        is_archived: Boolean(expense.isArchived),
-        archived_at: expense.archivedAt || null,
-        expense_date: expense.expenseDate || new Date().toISOString().slice(0, 10),
-        updated_at: nowIso
-      };
-      await supabase.from('expenses').upsert(payload);
-    } catch (_) {}
-
     // Broadcast instant sync notification to all active clients (PC & Mobile)
-    await broadcastSyncEvent('expenses', { id: expense.id });
+    await broadcastSyncEvent('expenses', { id: stamped.id });
     window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
   } catch (err) {
     console.warn('pushExpenseLive warning:', err);
@@ -4115,14 +4635,16 @@ export async function softDeleteExpenseLive(expenseId) {
     }
 
     const now = new Date().toISOString();
+    const updatedExp = { ...(localExp || { id: expenseId }), deletedAt: now, updatedAt: now };
     await db.expenses.update(expenseId, { deletedAt: now, updatedAt: now });
+    await enqueueSyncChange({ entity: 'expenses', recordId: expenseId, op: 'delete', data: updatedExp, updatedAt: now });
 
     if (!navigator.onLine) {
       window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
       return;
     }
 
-    // Layer A: Update in 'settings' app_expenses
+    // Legacy fallback: update in 'settings' app_expenses
     const { data } = await supabase
       .from('settings')
       .select('setting_value')
@@ -4141,14 +4663,6 @@ export async function softDeleteExpenseLive(expenseId) {
       } catch (_) {}
     }
 
-    // Layer B: Also update 'expenses' table if available
-    try {
-      await supabase
-        .from('expenses')
-        .update({ deleted_at: now, updated_at: now })
-        .eq('id', expenseId);
-    } catch (_) {}
-
     await broadcastSyncEvent('expenses', { id: expenseId, softDeleted: true });
     window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
   } catch (err) {
@@ -4163,15 +4677,18 @@ export async function restoreExpenseLive(expenseId) {
   if (!expenseId) return;
   const now = new Date().toISOString();
   try {
+    const localExp = await db.expenses.get(expenseId);
+    const updatedExp = { ...(localExp || { id: expenseId }), deletedAt: null, updatedAt: now };
     await db.expenses.update(expenseId, { deletedAt: null, updatedAt: now });
     clearPendingExpenseDeletion(expenseId);
+    await enqueueSyncChange({ entity: 'expenses', recordId: expenseId, op: 'upsert', data: updatedExp, updatedAt: now });
 
     if (!navigator.onLine) {
       window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
       return;
     }
 
-    // Layer A: Update in 'settings' app_expenses
+    // Legacy fallback: update in 'settings' app_expenses
     const { data } = await supabase
       .from('settings')
       .select('setting_value')
@@ -4189,14 +4706,6 @@ export async function restoreExpenseLive(expenseId) {
         });
       } catch (_) {}
     }
-
-    // Layer B: Also update 'expenses' table if available
-    try {
-      await supabase
-        .from('expenses')
-        .update({ deleted_at: null, updated_at: now })
-        .eq('id', expenseId);
-    } catch (_) {}
 
     await broadcastSyncEvent('expenses', { id: expenseId, restored: true });
     window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
@@ -4218,11 +4727,18 @@ export async function archiveExpenseLive(expenseId, isArchived = true) {
     }
 
     const now = new Date().toISOString();
+    const updatedExp = {
+      ...(localExp || { id: expenseId }),
+      isArchived: Boolean(isArchived),
+      archivedAt: isArchived ? now : null,
+      updatedAt: now
+    };
     await db.expenses.update(expenseId, {
       isArchived: Boolean(isArchived),
       archivedAt: isArchived ? now : null,
       updatedAt: now
     });
+    await enqueueSyncChange({ entity: 'expenses', recordId: expenseId, op: 'upsert', data: updatedExp, updatedAt: now });
 
     if (!navigator.onLine) {
       window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
@@ -4252,17 +4768,6 @@ export async function archiveExpenseLive(expenseId, isArchived = true) {
       } catch (_) {}
     }
 
-    try {
-      await supabase
-        .from('expenses')
-        .update({
-          is_archived: Boolean(isArchived),
-          archived_at: isArchived ? now : null,
-          updated_at: now
-        })
-        .eq('id', expenseId);
-    } catch (_) {}
-
     await broadcastSyncEvent('expenses', { id: expenseId, isArchived });
     window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
   } catch (err) {
@@ -4282,15 +4787,23 @@ export async function permanentDeleteExpenseLive(expenseId) {
       return;
     }
 
+    const now = new Date().toISOString();
     recordPendingExpenseDeletion(expenseId);
     await db.expenses.delete(expenseId);
+    await enqueueSyncChange({
+      entity: 'expenses',
+      recordId: expenseId,
+      op: 'delete',
+      data: { ...(localExp || { id: expenseId }), deletedAt: now, updatedAt: now },
+      updatedAt: now
+    });
 
     if (!navigator.onLine) {
       window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
       return;
     }
 
-    // Layer A: Remove from 'settings' app_expenses
+    // Legacy fallback: remove from 'settings' app_expenses
     const { data } = await supabase
       .from('settings')
       .select('setting_value')
@@ -4304,18 +4817,10 @@ export async function permanentDeleteExpenseLive(expenseId) {
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_expenses'),
           setting_value: JSON.stringify(filtered),
-          updated_at: new Date().toISOString()
+          updated_at: now
         });
       } catch (_) {}
     }
-
-    // Layer B: Also delete from 'expenses' table if available
-    try {
-      await supabase
-        .from('expenses')
-        .delete()
-        .eq('id', expenseId);
-    } catch (_) {}
 
     clearPendingExpenseDeletion(expenseId);
     await broadcastSyncEvent('expenses', { id: expenseId, permanentDeleted: true });
@@ -4976,8 +5481,22 @@ export async function pullTreasuryIncomesLive(force = false) {
  */
 export async function pushTreasuryIncomeLive(income) {
   if (!income || !income.id) return;
+  const nowIso = new Date().toISOString();
+  const pendingDeleted = new Set(getPendingDeletedIncomes());
+  const isDel = pendingDeleted.has(income.id) || income.deletedAt || income.status === 'deleted';
+  const stamped = isDel
+    ? { ...income, deletedAt: income.deletedAt || nowIso, status: 'deleted', updatedAt: nowIso }
+    : { ...income, updatedAt: income.updatedAt || nowIso };
+
   try {
-    await db.treasuryIncomes.put(income);
+    await db.treasuryIncomes.put(stamped);
+    await enqueueSyncChange({
+      entity: 'treasury_incomes',
+      recordId: income.id,
+      op: isDel ? 'delete' : 'upsert',
+      data: stamped,
+      updatedAt: stamped.updatedAt
+    });
     window.dispatchEvent(new CustomEvent('workshop-incomes-sync'));
   } catch (_) {}
 
@@ -4999,24 +5518,12 @@ export async function pushTreasuryIncomeLive(income) {
       } catch (_) {}
     }
 
-    const pendingDeleted = new Set(getPendingDeletedIncomes());
-    if (pendingDeleted.has(income.id) || income.deletedAt || income.status === 'deleted') {
-      mergedMap.set(income.id, {
-        ...income,
-        deletedAt: new Date().toISOString(),
-        status: 'deleted'
-      });
-    } else {
-      mergedMap.set(income.id, {
-        ...income,
-        updatedAt: new Date().toISOString()
-      });
-    }
+    mergedMap.set(income.id, stamped);
 
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_treasury_incomes'),
       setting_value: JSON.stringify(Array.from(mergedMap.values())),
-      updated_at: new Date().toISOString()
+      updated_at: nowIso
     });
 
     broadcastSyncEvent('incomes');
@@ -5030,9 +5537,18 @@ export async function pushTreasuryIncomeLive(income) {
  */
 export async function deleteTreasuryIncomeLive(incomeId) {
   if (!incomeId) return;
+  const nowIso = new Date().toISOString();
   recordPendingIncomeDeletion(incomeId);
   try {
+    const existing = await db.treasuryIncomes.get(incomeId);
     await db.treasuryIncomes.delete(incomeId);
+    await enqueueSyncChange({
+      entity: 'treasury_incomes',
+      recordId: incomeId,
+      op: 'delete',
+      data: { ...(existing || { id: incomeId }), deletedAt: nowIso, status: 'deleted', updatedAt: nowIso },
+      updatedAt: nowIso
+    });
     window.dispatchEvent(new CustomEvent('workshop-incomes-sync'));
   } catch (_) {}
 
@@ -5049,14 +5565,14 @@ export async function deleteTreasuryIncomeLive(incomeId) {
         let cloudIncomes = JSON.parse(data.setting_value) || [];
         cloudIncomes = cloudIncomes.map((ci) => {
           if (ci && ci.id === incomeId) {
-            return { ...ci, deletedAt: new Date().toISOString(), status: 'deleted' };
+            return { ...ci, deletedAt: nowIso, status: 'deleted' };
           }
           return ci;
         });
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_treasury_incomes'),
           setting_value: JSON.stringify(cloudIncomes),
-          updated_at: new Date().toISOString()
+          updated_at: nowIso
         });
       } catch (_) {}
     }
@@ -5216,10 +5732,21 @@ export async function pullAccountTransfersLive(force = false) {
  */
 export async function pushAccountTransferLive(transfer) {
   if (!transfer || !transfer.id) return;
+  const nowIso = new Date().toISOString();
+  const stamped = (transfer.deletedAt || transfer.status === 'deleted')
+    ? { ...transfer, deletedAt: transfer.deletedAt || nowIso, status: 'deleted', updatedAt: nowIso }
+    : { ...transfer, updatedAt: transfer.updatedAt || nowIso };
   try {
     if (db.accountTransfers) {
-      await db.accountTransfers.put(transfer);
+      await db.accountTransfers.put(stamped);
     }
+    await enqueueSyncChange({
+      entity: 'account_transfers',
+      recordId: transfer.id,
+      op: (stamped.deletedAt || stamped.status === 'deleted') ? 'delete' : 'upsert',
+      data: stamped,
+      updatedAt: stamped.updatedAt
+    });
     window.dispatchEvent(new CustomEvent('workshop-transfers-sync'));
   } catch (_) {}
 
@@ -5241,23 +5768,12 @@ export async function pushAccountTransferLive(transfer) {
       } catch (_) {}
     }
 
-    if (transfer.deletedAt || transfer.status === 'deleted') {
-      mergedMap.set(transfer.id, {
-        ...transfer,
-        deletedAt: new Date().toISOString(),
-        status: 'deleted'
-      });
-    } else {
-      mergedMap.set(transfer.id, {
-        ...transfer,
-        updatedAt: new Date().toISOString()
-      });
-    }
+    mergedMap.set(transfer.id, stamped);
 
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_account_transfers'),
       setting_value: JSON.stringify(Array.from(mergedMap.values())),
-      updated_at: new Date().toISOString()
+      updated_at: nowIso
     });
 
     broadcastSyncEvent('transfers');
@@ -5271,10 +5787,19 @@ export async function pushAccountTransferLive(transfer) {
  */
 export async function deleteAccountTransferLive(transferId) {
   if (!transferId) return;
+  const nowIso = new Date().toISOString();
   try {
+    const existing = db.accountTransfers ? await db.accountTransfers.get(transferId) : null;
     if (db.accountTransfers) {
       await db.accountTransfers.delete(transferId);
     }
+    await enqueueSyncChange({
+      entity: 'account_transfers',
+      recordId: transferId,
+      op: 'delete',
+      data: { ...(existing || { id: transferId }), deletedAt: nowIso, status: 'deleted', updatedAt: nowIso },
+      updatedAt: nowIso
+    });
     window.dispatchEvent(new CustomEvent('workshop-transfers-sync'));
   } catch (_) {}
 
@@ -5291,14 +5816,14 @@ export async function deleteAccountTransferLive(transferId) {
         let cloudTransfers = JSON.parse(data.setting_value) || [];
         cloudTransfers = cloudTransfers.map((ct) => {
           if (ct && ct.id === transferId) {
-            return { ...ct, deletedAt: new Date().toISOString(), status: 'deleted' };
+            return { ...ct, deletedAt: nowIso, status: 'deleted' };
           }
           return ct;
         });
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_account_transfers'),
           setting_value: JSON.stringify(cloudTransfers),
-          updated_at: new Date().toISOString()
+          updated_at: nowIso
         });
       } catch (_) {}
     }
@@ -5549,13 +6074,34 @@ export async function pushAllCounterpartiesToCloud() {
 // Staff Loans Live Cloud Sync (وام‌های پرسنلی)
 // ----------------------------------------------------
 export async function pushLoansLive() {
-  if (!navigator.onLine || !db.loans) return;
+  if (!db.loans) return;
   const ctx = getActiveWorkspaceContext();
   if (!ctx.userId && !ctx.isLegacyOwner) return;
 
   try {
     const localLoans = await db.loans.toArray();
     const activeLocal = localLoans.filter(l => !l.deletedAt && l.status !== 'deleted');
+    const nowIso = new Date().toISOString();
+
+    for (const ll of activeLocal) {
+      await enqueueSyncChange({
+        entity: 'loans',
+        recordId: ll.id,
+        op: 'upsert',
+        data: {
+          ...ll,
+          principalAmount: roundCurrency(ll.principalAmount, ll.currency),
+          totalRepayable: roundCurrency(ll.totalRepayable, ll.currency),
+          totalPaid: roundCurrency(ll.totalPaid, ll.currency),
+          remainingBalance: roundCurrency(ll.remainingBalance, ll.currency),
+          monthlyInstallment: roundCurrency(ll.monthlyInstallment, ll.currency),
+          updatedAt: ll.updatedAt || nowIso
+        },
+        updatedAt: ll.updatedAt || nowIso
+      });
+    }
+
+    if (!navigator.onLine) return;
 
     const { data } = await supabase
       .from('settings')
@@ -5593,7 +6139,7 @@ export async function pushLoansLive() {
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_loans'),
       setting_value: JSON.stringify(mergedList),
-      updated_at: new Date().toISOString()
+      updated_at: nowIso
     });
 
     broadcastSyncEvent('loans');
@@ -5626,8 +6172,9 @@ export async function pullLoansLive(triggerEvent = true, force = true) {
               continue;
             }
             const existing = await db.loans.get(cl.id);
-            if (!existing || new Date(cl.updatedAt || cl.createdAt || 0) >= new Date(existing.updatedAt || existing.createdAt || 0)) {
-              await db.loans.put(cl);
+            const resolved = await reconcileIncomingWithFinancialGuard('loans', existing, cl, logAuditAction);
+            if (resolved.winner === 'remote') {
+              await db.loans.put(resolved.record);
             }
           }
           const locals = await db.loans.toArray();
@@ -5654,11 +6201,15 @@ export async function pullLoansLive(triggerEvent = true, force = true) {
 export async function deleteLoanLive(loanId) {
   if (!loanId || !db.loans) return;
   try {
+    const nowIso = new Date().toISOString();
     const existing = await db.loans.get(loanId);
+    const updated = existing
+      ? { ...existing, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso }
+      : { id: loanId, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso };
     if (existing) {
-      const updated = { ...existing, status: 'deleted', deletedAt: new Date().toISOString() };
       await db.loans.put(updated);
     }
+    await enqueueSyncChange({ entity: 'loans', recordId: loanId, op: 'delete', data: updated, updatedAt: nowIso });
 
     if (!navigator.onLine) return;
     const { data } = await supabase
@@ -5671,7 +6222,6 @@ export async function deleteLoanLive(loanId) {
       try {
         let cloudList = JSON.parse(data.setting_value) || [];
         cloudList = cloudList.filter(l => l.id !== loanId);
-        const nowIso = new Date().toISOString();
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_loans'),
           setting_value: JSON.stringify(cloudList),
@@ -5697,6 +6247,16 @@ export async function pushChequeLive(chequeRecord) {
   if (!ctx.userId && !ctx.isLegacyOwner) return;
 
   try {
+    const nowIso = new Date().toISOString();
+    await enqueueSyncChange({
+      entity: 'cheques',
+      recordId: chequeRecord.id,
+      op: 'upsert',
+      data: { ...chequeRecord, updatedAt: chequeRecord.updatedAt || nowIso },
+      updatedAt: chequeRecord.updatedAt || nowIso
+    });
+    if (!navigator.onLine) return;
+
     const localCheques = await db.cheques.toArray();
     const activeLocal = localCheques.filter(c => !c.deletedAt && c.status !== 'deleted');
 
@@ -5723,7 +6283,6 @@ export async function pushChequeLive(chequeRecord) {
     }
     mergedMap.set(chequeRecord.id, chequeRecord);
 
-    const nowIso = new Date().toISOString();
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_cheques'),
       setting_value: JSON.stringify(Array.from(mergedMap.values())),
@@ -5761,8 +6320,9 @@ export async function pullChequesLive(triggerEvent = true, force = true) {
               continue;
             }
             const existing = await db.cheques.get(chk.id);
-            if (!existing || new Date(chk.updatedAt || chk.createdAt || 0) >= new Date(existing.updatedAt || existing.createdAt || 0)) {
-              await db.cheques.put(chk);
+            const resolved = await reconcileIncomingWithFinancialGuard('cheques', existing, chk, logAuditAction);
+            if (resolved.winner === 'remote') {
+              await db.cheques.put(resolved.record);
             }
           }
           const locals = await db.cheques.toArray();
@@ -5789,11 +6349,15 @@ export async function pullChequesLive(triggerEvent = true, force = true) {
 export async function deleteChequeLive(chequeId) {
   if (!chequeId || !db.cheques) return;
   try {
+    const nowIso = new Date().toISOString();
     const existing = await db.cheques.get(chequeId);
+    const updated = existing
+      ? { ...existing, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso }
+      : { id: chequeId, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso };
     if (existing) {
-      const updated = { ...existing, status: 'deleted', deletedAt: new Date().toISOString() };
       await db.cheques.put(updated);
     }
+    await enqueueSyncChange({ entity: 'cheques', recordId: chequeId, op: 'delete', data: updated, updatedAt: nowIso });
 
     if (!navigator.onLine) return;
     const { data } = await supabase
@@ -5806,7 +6370,6 @@ export async function deleteChequeLive(chequeId) {
       try {
         let cloudList = JSON.parse(data.setting_value) || [];
         cloudList = cloudList.filter(c => c.id !== chequeId);
-        const nowIso = new Date().toISOString();
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_cheques'),
           setting_value: JSON.stringify(cloudList),
@@ -5832,6 +6395,16 @@ export async function pushChequebookLive(bookRecord) {
   if (!ctx.userId && !ctx.isLegacyOwner) return;
 
   try {
+    const nowIso = new Date().toISOString();
+    await enqueueSyncChange({
+      entity: 'chequebooks',
+      recordId: bookRecord.id,
+      op: 'upsert',
+      data: { ...bookRecord, updatedAt: bookRecord.updatedAt || nowIso },
+      updatedAt: bookRecord.updatedAt || nowIso
+    });
+    if (!navigator.onLine) return;
+
     const localBooks = await db.chequebooks.toArray();
     const activeLocal = localBooks.filter(b => !b.deletedAt && b.status !== 'deleted');
 
@@ -5858,7 +6431,6 @@ export async function pushChequebookLive(bookRecord) {
     }
     mergedMap.set(bookRecord.id, bookRecord);
 
-    const nowIso = new Date().toISOString();
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_chequebooks'),
       setting_value: JSON.stringify(Array.from(mergedMap.values())),
@@ -5924,11 +6496,15 @@ export async function pullChequebooksLive(triggerEvent = true, force = true) {
 export async function deleteChequebookLive(bookId) {
   if (!bookId || !db.chequebooks) return;
   try {
+    const nowIso = new Date().toISOString();
     const existing = await db.chequebooks.get(bookId);
+    const updated = existing
+      ? { ...existing, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso }
+      : { id: bookId, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso };
     if (existing) {
-      const updated = { ...existing, status: 'deleted', deletedAt: new Date().toISOString() };
       await db.chequebooks.put(updated);
     }
+    await enqueueSyncChange({ entity: 'chequebooks', recordId: bookId, op: 'delete', data: updated, updatedAt: nowIso });
 
     if (!navigator.onLine) return;
     const { data } = await supabase
@@ -5941,7 +6517,6 @@ export async function deleteChequebookLive(bookId) {
       try {
         let cloudList = JSON.parse(data.setting_value) || [];
         cloudList = cloudList.filter(b => b.id !== bookId);
-        const nowIso = new Date().toISOString();
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_chequebooks'),
           setting_value: JSON.stringify(cloudList),
@@ -5967,6 +6542,16 @@ export async function pushContractLive(contractRecord) {
   if (!ctx.userId && !ctx.isLegacyOwner) return;
 
   try {
+    const nowIso = new Date().toISOString();
+    await enqueueSyncChange({
+      entity: 'contracts',
+      recordId: contractRecord.id,
+      op: 'upsert',
+      data: { ...contractRecord, updatedAt: contractRecord.updatedAt || nowIso },
+      updatedAt: contractRecord.updatedAt || nowIso
+    });
+    if (!navigator.onLine) return;
+
     const localContracts = await db.contracts.toArray();
     const activeLocal = localContracts.filter(c => !c.deletedAt && c.status !== 'deleted');
 
@@ -5993,7 +6578,6 @@ export async function pushContractLive(contractRecord) {
     }
     mergedMap.set(contractRecord.id, contractRecord);
 
-    const nowIso = new Date().toISOString();
     await upsertTrackedSetting({
       setting_key: getScopedSettingKey('app_contracts'),
       setting_value: JSON.stringify(Array.from(mergedMap.values())),
@@ -6031,8 +6615,9 @@ export async function pullContractsLive(triggerEvent = true, force = true) {
               continue;
             }
             const existing = await db.contracts.get(ctr.id);
-            if (!existing || new Date(ctr.updatedAt || ctr.createdAt || 0) >= new Date(existing.updatedAt || existing.createdAt || 0)) {
-              await db.contracts.put(ctr);
+            const resolved = await reconcileIncomingWithFinancialGuard('contracts', existing, ctr, logAuditAction);
+            if (resolved.winner === 'remote') {
+              await db.contracts.put(resolved.record);
             }
           }
           const locals = await db.contracts.toArray();
@@ -6059,11 +6644,15 @@ export async function pullContractsLive(triggerEvent = true, force = true) {
 export async function deleteContractLive(contractId) {
   if (!contractId || !db.contracts) return;
   try {
+    const nowIso = new Date().toISOString();
     const existing = await db.contracts.get(contractId);
+    const updated = existing
+      ? { ...existing, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso }
+      : { id: contractId, status: 'deleted', deletedAt: nowIso, updatedAt: nowIso };
     if (existing) {
-      const updated = { ...existing, status: 'deleted', deletedAt: new Date().toISOString() };
       await db.contracts.put(updated);
     }
+    await enqueueSyncChange({ entity: 'contracts', recordId: contractId, op: 'delete', data: updated, updatedAt: nowIso });
 
     if (!navigator.onLine) return;
     const { data } = await supabase
@@ -6079,7 +6668,7 @@ export async function deleteContractLive(contractId) {
         await upsertTrackedSetting({
           setting_key: getScopedSettingKey('app_contracts'),
           setting_value: JSON.stringify(cloudList),
-          updated_at: new Date().toISOString()
+          updated_at: nowIso
         });
       } catch (_) {}
     }
@@ -6088,4 +6677,120 @@ export async function deleteContractLive(contractId) {
   } catch (err) {
     console.warn('deleteContractLive warning:', err);
   }
+}
+
+// ----------------------------------------------------
+// CHART OF ACCOUNTS & FINANCIAL YEARS CLOUD SYNC (v1.0.0)
+// ----------------------------------------------------
+
+export async function pushChartOfAccountsLive() {
+  if (!db.chartOfAccounts) return;
+  const ctx = getActiveWorkspaceContext();
+  if (!ctx.userId && !ctx.isLegacyOwner) return;
+
+  try {
+    const accounts = await db.chartOfAccounts.toArray();
+    const nowIso = new Date().toISOString();
+    await enqueueSyncChange({
+      entity: 'setting_doc',
+      recordId: 'chart_of_accounts',
+      op: 'upsert',
+      data: { setting_key: 'chart_of_accounts', setting_value: accounts, updated_at: nowIso },
+      updatedAt: nowIso
+    });
+    if (!navigator.onLine) return;
+
+    await upsertTrackedSetting({
+      setting_key: getScopedSettingKey('app_chart_of_accounts'),
+      setting_value: JSON.stringify(accounts),
+      updated_at: nowIso
+    });
+    lastKnownSettingVersions.set(getScopedSettingKey('app_chart_of_accounts'), nowIso);
+    broadcastSyncEvent('chart_of_accounts');
+  } catch (err) {
+    console.warn('pushChartOfAccountsLive warning:', err);
+  }
+}
+
+export async function pullChartOfAccountsLive(triggerEvent = true) {
+  if (!navigator.onLine || !db.chartOfAccounts) return [];
+  const ctx = getActiveWorkspaceContext();
+  if (!ctx.userId && !ctx.isLegacyOwner) return [];
+
+  try {
+    const { data } = await fetchTrackedSettingValue(getScopedSettingKey('app_chart_of_accounts'));
+    if (data?.setting_value) {
+      const list = Array.isArray(data.setting_value) ? data.setting_value : JSON.parse(data.setting_value);
+      if (Array.isArray(list) && list.length > 0) {
+        await db.transaction('rw', db.chartOfAccounts, async () => {
+          for (const item of list) {
+            if (item?.id) await db.chartOfAccounts.put(item);
+          }
+        });
+        if (triggerEvent && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('workshop-coa-sync'));
+        }
+        return list;
+      }
+    }
+  } catch (err) {
+    console.warn('pullChartOfAccountsLive warning:', err);
+  }
+  return [];
+}
+
+export async function pushFinancialYearsLive() {
+  if (!db.financialYears) return;
+  const ctx = getActiveWorkspaceContext();
+  if (!ctx.userId && !ctx.isLegacyOwner) return;
+
+  try {
+    const years = await db.financialYears.toArray();
+    const nowIso = new Date().toISOString();
+    await enqueueSyncChange({
+      entity: 'setting_doc',
+      recordId: 'financial_years',
+      op: 'upsert',
+      data: { setting_key: 'financial_years', setting_value: years, updated_at: nowIso },
+      updatedAt: nowIso
+    });
+    if (!navigator.onLine) return;
+
+    await upsertTrackedSetting({
+      setting_key: getScopedSettingKey('app_financial_years'),
+      setting_value: JSON.stringify(years),
+      updated_at: nowIso
+    });
+    lastKnownSettingVersions.set(getScopedSettingKey('app_financial_years'), nowIso);
+    broadcastSyncEvent('financial_years');
+  } catch (err) {
+    console.warn('pushFinancialYearsLive warning:', err);
+  }
+}
+
+export async function pullFinancialYearsLive(triggerEvent = true) {
+  if (!navigator.onLine || !db.financialYears) return [];
+  const ctx = getActiveWorkspaceContext();
+  if (!ctx.userId && !ctx.isLegacyOwner) return [];
+
+  try {
+    const { data } = await fetchTrackedSettingValue(getScopedSettingKey('app_financial_years'));
+    if (data?.setting_value) {
+      const list = Array.isArray(data.setting_value) ? data.setting_value : JSON.parse(data.setting_value);
+      if (Array.isArray(list) && list.length > 0) {
+        await db.transaction('rw', db.financialYears, async () => {
+          for (const item of list) {
+            if (item?.id) await db.financialYears.put(item);
+          }
+        });
+        if (triggerEvent && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+        }
+        return list;
+      }
+    }
+  } catch (err) {
+    console.warn('pullFinancialYearsLive warning:', err);
+  }
+  return [];
 }

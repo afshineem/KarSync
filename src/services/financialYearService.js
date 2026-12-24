@@ -259,6 +259,7 @@ export async function createFinancialYear(data = {}) {
   };
 
   await db.financialYears.add(record);
+  import('./realtimeSync').then(({ pushFinancialYearsLive }) => pushFinancialYearsLive?.()).catch(() => {});
   return record;
 }
 
@@ -290,6 +291,7 @@ export async function updateFinancialYear(id, updates = {}) {
   }
 
   await db.financialYears.update(id, safeUpdates);
+  import('./realtimeSync').then(({ pushFinancialYearsLive }) => pushFinancialYearsLive?.()).catch(() => {});
   return { ...existing, ...safeUpdates };
 }
 
@@ -312,6 +314,7 @@ export async function setActiveFinancialYear(id, projectId = DEFAULT_PROJECT_ID)
     }
   }
 
+  import('./realtimeSync').then(({ pushFinancialYearsLive }) => pushFinancialYearsLive?.()).catch(() => {});
   return true;
 }
 
@@ -389,6 +392,7 @@ export async function closeFinancialYear(id, options = {}) {
     });
   }
 
+  import('./realtimeSync').then(({ pushFinancialYearsLive }) => pushFinancialYearsLive?.()).catch(() => {});
   return { closedYearId: id, nextYear: nextYearRecord };
 }
 
@@ -411,6 +415,7 @@ export async function reopenFinancialYear(id, options = {}) {
     updatedAt: now
   });
 
+  import('./realtimeSync').then(({ pushFinancialYearsLive }) => pushFinancialYearsLive?.()).catch(() => {});
   return { id, status: 'open' };
 }
 
@@ -427,6 +432,7 @@ export async function deleteFinancialYear(id) {
   }
 
   await db.financialYears.delete(id);
+  import('./realtimeSync').then(({ pushFinancialYearsLive }) => pushFinancialYearsLive?.()).catch(() => {});
   return true;
 }
 
