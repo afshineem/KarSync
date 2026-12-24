@@ -935,12 +935,38 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
     </div>
   );
 
+  const settingsShellRef = useRef(null);
   const mobileDrawerRef = useRef(null);
   const mobileActiveTabRef = useRef(null);
+  const [drawerBounds, setDrawerBounds] = useState(null);
 
-  // Close mobile drawer on Escape & scroll active tab into view when opened
+  // Close mobile drawer on Escape, sync bounds to modal shell, & scroll active tab into view
   useEffect(() => {
     if (!isMobileSidebarOpen) return;
+
+    const updateBounds = () => {
+      const shell = settingsShellRef.current;
+      if (!shell) return;
+      const rect = shell.getBoundingClientRect();
+      const cs = window.getComputedStyle(shell);
+      if (rect.width === 0 || rect.height === 0) return;
+      setDrawerBounds({
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        borderRadius: cs.borderRadius || '28px'
+      });
+    };
+
+    updateBounds();
+
+    let ro;
+    if (typeof ResizeObserver !== 'undefined' && settingsShellRef.current) {
+      ro = new ResizeObserver(updateBounds);
+      ro.observe(settingsShellRef.current);
+    }
+
     const handleEsc = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -948,11 +974,14 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
       }
     };
     window.addEventListener('keydown', handleEsc, true);
+    window.addEventListener('resize', updateBounds);
     const timer = window.setTimeout(() => {
       mobileActiveTabRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }, 60);
     return () => {
+      if (ro) ro.disconnect();
       window.removeEventListener('keydown', handleEsc, true);
+      window.removeEventListener('resize', updateBounds);
       window.clearTimeout(timer);
     };
   }, [isMobileSidebarOpen]);
@@ -1021,6 +1050,7 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
       <LiquidGlassModal
         isOpen={isOpen}
         onClose={onClose}
+        shellRef={settingsShellRef}
         dir={direction}
         size="xl"
         accent="sky"
@@ -2735,16 +2765,23 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
         </div>
       </LiquidGlassModal>
 
-      {/* Mobile Sliding Sidebar Drawer (Portaled to document.body to bypass parent Backdrop Root and guarantee real uniform Liquid Glass blur across all tabs) */}
-      {isOpen && isMobileSidebarOpen && createPortal(
+      {/* Mobile Sliding Sidebar Drawer (Portaled to document.body to bypass parent Backdrop Root, clipped precisely to modal shell bounds) */}
+      {isOpen && isMobileSidebarOpen && drawerBounds && createPortal(
         <div
-          className="sm:hidden fixed inset-0 z-[115] flex"
+          className="sm:hidden fixed z-[115] flex overflow-hidden"
+          style={{
+            top: `${drawerBounds.top}px`,
+            left: `${drawerBounds.left}px`,
+            width: `${drawerBounds.width}px`,
+            height: `${drawerBounds.height}px`,
+            borderRadius: drawerBounds.borderRadius
+          }}
           dir={direction}
           role="dialog"
           aria-modal="true"
           aria-label={language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
         >
-          {/* Soft click-outside backdrop */}
+          {/* Soft click-outside backdrop clipped inside modal container */}
           <div
             className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/55 animate-in fade-in duration-150"
             onClick={() => setIsMobileSidebarOpen(false)}
@@ -2753,12 +2790,12 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
           {/* True Frosted Liquid Glass Drawer Sheet */}
           <div
             ref={mobileDrawerRef}
-            className={`relative w-[290px] max-w-[84vw] h-[100dvh] ks-glass-drawer border-e flex flex-col z-10 overflow-hidden animate-in ${
+            className={`relative w-[280px] max-w-[84%] h-full ks-glass-drawer border-e flex flex-col z-10 overflow-hidden animate-in ${
               isRtl ? 'slide-in-from-right' : 'slide-in-from-left'
             } duration-200`}
           >
             {/* Drawer Header */}
-            <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-3.5 border-b border-slate-200/70 dark:border-white/10 shrink-0">
+            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 border-b border-slate-200/70 dark:border-white/10 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:bg-sky-400/20 dark:text-sky-400 flex items-center justify-center shrink-0">
                   <Settings className="w-4 h-4" />

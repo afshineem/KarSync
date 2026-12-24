@@ -72,6 +72,7 @@ export function LiquidGlassModal({
   shellClassName = '',
   bodyClassName = '',
   bodyRef = null,
+  shellRef = null,
   children
 }) {
   // Body scroll lock (safe with nested modals)
@@ -120,6 +121,7 @@ export function LiquidGlassModal({
       className={`fixed inset-0 ${zIndexClass} ks-glass-backdrop flex items-center justify-center p-2 sm:p-5 md:p-6 overflow-hidden ${rootClassName}`}
     >
       <div
+        ref={shellRef}
         onClick={(e) => e.stopPropagation()}
         className={`relative w-[calc(100vw-1rem)] sm:w-full ${sizeCls} max-h-[92dvh] sm:max-h-[90dvh] rounded-[28px] sm:rounded-[32px] ks-glass-shell flex flex-col overflow-hidden animate-in zoom-in-95 fade-in duration-200 ${shellClassName}`}
       >
