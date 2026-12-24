@@ -150,13 +150,13 @@
 
   /* Apple iOS 26 Liquid Glass Floating Dock & Sliding Glass Lens */
   .ks-glass-dock {
-    background: rgba(241, 245, 249, 0.62);
-    @apply border border-white/80 dark:border-white/15;
+    background: rgba(255, 255, 255, 0.34);
+    @apply border border-white/75 dark:border-white/15;
     -webkit-backdrop-filter: blur(24px) saturate(190%);
     backdrop-filter: blur(24px) saturate(190%);
     box-shadow:
-      0 14px 40px rgba(15, 23, 42, 0.16),
-      inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.95),
+      0 14px 40px rgba(15, 23, 42, 0.14),
+      inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.90),
       inset 0 -1px 1px 0 rgba(15, 23, 42, 0.06);
   }
   .dark .ks-glass-dock {
@@ -197,12 +197,18 @@
   }
 
   .ks-glass-lens {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.74) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.96);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.14) 52%,
+      rgba(148, 163, 184, 0.10) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.78);
     box-shadow:
-      0 4px 16px rgba(2, 132, 199, 0.12),
-      0 2px 6px rgba(15, 23, 42, 0.08),
-      inset 0 1px 1.5px 0 rgba(255, 255, 255, 1);
+      0 4px 14px rgba(15, 23, 42, 0.10),
+      0 2px 6px rgba(2, 132, 199, 0.10),
+      inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.92),
+      inset 0 -1px 1.5px 0 rgba(15, 23, 42, 0.08);
     will-change: transform, width;
   }
   .dark .ks-glass-lens {
