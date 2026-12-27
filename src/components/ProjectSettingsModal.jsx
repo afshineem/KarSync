@@ -537,7 +537,7 @@ export function ProjectSettingsModal() {
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex bg-slate-900/60 backdrop-blur-xs animate-fade-in flex items-center justify-center p-0 sm:p-4 print:p-0"
+      className="fixed inset-0 z-50 flex bg-slate-900/60 animate-fade-in flex items-center justify-center p-0 sm:p-4 print:p-0"
       onClick={() => setIsProjectSettingsModalOpen(false)}
     >
       <div 

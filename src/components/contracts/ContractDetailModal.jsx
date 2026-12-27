@@ -16,6 +16,7 @@ import { db } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import AddContractAmendmentModal from './AddContractAmendmentModal';
 import ContractSettlementPaymentModal from './ContractSettlementPaymentModal';
+import { LiquidGlassModal } from '../ui/LiquidGlassModal';
 import {
   X,
   FileSignature,
@@ -193,102 +194,172 @@ export default function ContractDetailModal({
   const amendmentsList = Array.isArray(contract.amendments) ? contract.amendments : [];
   const milestonesList = Array.isArray(contract.milestones) ? contract.milestones : [];
 
-  return (
-    <div 
-      dir={direction}
-      className="fixed inset-0 !top-0 !left-0 !right-0 !bottom-0 !m-0 !p-0 z-[100] w-screen h-[100dvh] max-h-[100dvh] bg-[#f3f6f4] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden select-none animate-in fade-in duration-150"
-      role="dialog"
-      aria-modal="true"
+  const contractFooter = (
+    <div className="flex items-center justify-between gap-2.5 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap">
+        {isFinancialLocked ? (
+          <div
+            className="px-3 py-2 rounded-2xl text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-400/30 flex items-center gap-1.5 select-none"
+            title={language === 'ku' ? 'خاوەنی بەڵگەنامەی داراییە و ناسڕدرێتەوە' : language === 'en' ? 'Protected from deletion due to registered financial records' : 'قفل مالی: غیرقابل حذف به دلیل ثبت اسناد قطعی'}
+          >
+            <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>{language === 'ku' ? 'قفڵی دارایی (ناسڕدرێتەوە)' : language === 'en' ? 'Financial Lock' : 'قفل مالی (غیرقابل حذف)'}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="px-3.5 py-2 rounded-2xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>{language === 'ku' ? 'سڕینەوە' : language === 'en' ? 'Delete' : 'حذف قرارداد'}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={handleToggleArchive}
+          className="px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 transition-all flex items-center gap-1.5 cursor-pointer"
+          title={isArchived ? (language === 'ku' ? 'دەرهێنان لە ئەرشیف' : language === 'en' ? 'Unarchive' : 'خروج از بایگانی') : (language === 'ku' ? 'ئەرشیفکردنی گرێبەست' : language === 'en' ? 'Archive Contract' : 'آرشیو قرارداد')}
+        >
+          {isArchived ? <RotateCcw className="w-4 h-4 text-primary" /> : <Archive className="w-4 h-4 text-amber-500" />}
+          <span>
+            {isArchived
+              ? (language === 'ku' ? 'خروج لە ئەرشیف' : language === 'en' ? 'Unarchive' : 'خروج از بایگانی')
+              : (language === 'ku' ? 'ئەرشیفکردن' : language === 'en' ? 'Archive' : 'آرشیو قرارداد')}
+          </span>
+        </button>
+
+        {isActive && !isArchived && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onEdit(contract);
+            }}
+            className="px-3.5 py-2 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 ks-glass-subpanel hover:bg-white/85 dark:hover:bg-slate-800/80 transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <Edit2 className="w-4 h-4" />
+            <span>{language === 'ku' ? 'دەستکاری' : language === 'en' ? 'Edit' : 'ویرایش'}</span>
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2 flex-wrap">
+        {isActive && (
+          <>
+            <button
+              type="button"
+              onClick={() => setIsAmendmentModalOpen(true)}
+              className="px-3.5 py-2 rounded-2xl text-xs font-bold bg-purple-500/15 hover:bg-purple-500/25 text-purple-700 dark:text-purple-300 border border-purple-400/30 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <FilePlus2 className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+              <span>{language === 'ku' ? 'تۆمارکردنی پاشکۆ / زیادکردنی کار' : language === 'en' ? 'Add Addendum / Scope' : 'ثبت الحاقیه / افزایش حجم'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSettlement(contract);
+              }}
+              className="px-3.5 py-2 rounded-2xl text-xs font-bold bg-primary hover:bg-primary-hover text-white shadow-md shadow-primary/25 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{language === 'ku' ? 'صورت‌وەزعییەتی قۆناغی (موقت)' : language === 'en' ? 'Interim Settlement' : 'ثبت صورت‌وضعیت مرحله‌ای'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenSettlement(contract);
+              }}
+              className="px-3.5 py-2 rounded-2xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md shadow-teal-600/25 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{language === 'ku' ? 'پایانی کار و تسویەی کۆتایی' : language === 'en' ? 'Final Settlement' : 'پایان کار و صورت‌وضعیت قطعی'}</span>
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+
+  const headerBadges = (
+    <div className="flex items-center gap-1.5 flex-wrap">
+      <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold ks-glass-subpanel text-slate-700 dark:text-slate-200">
+        {contract.contractNumber}
+      </span>
+      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 ${
+        isCompleted
+          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/30'
+          : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30'
+      }`}>
+        {isCompleted ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+        <span>
+          {isCompleted
+            ? (language === 'ku' ? 'تەواوبوو (تسویەکراو)' : language === 'en' ? 'Completed & Settled' : 'پایان یافته و تسویه‌شده')
+            : (language === 'ku' ? 'لە جێبەجێکردن' : language === 'en' ? 'Active' : 'در حال اجرا')}
+        </span>
+      </span>
+      {settlementsList.length > 0 && (
+        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/30 font-mono">
+          {settlementsList.length} {language === 'ku' ? 'قۆناغ' : language === 'en' ? 'stages' : 'صورت‌وضعیت'}
+        </span>
+      )}
+      {amendmentsList.length > 0 && (
+        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-400/30 font-mono">
+          {amendmentsList.length} {language === 'ku' ? 'پاشکۆ' : language === 'en' ? 'addenda' : 'الحاقیه'}
+        </span>
+      )}
+    </div>
+  );
+
+  const headerSubtitle = `${contract.counterpartyName || (language === 'ku' ? 'پەیمانکار' : language === 'en' ? 'Contractor' : 'پیمانکار')}${
+    contract.type
+      ? ` • ${contract.type === 'master_craftsman' ? (language === 'ku' ? 'وەستاکار' : language === 'en' ? 'Master Craftsman' : 'استادکار') : (language === 'ku' ? 'پەیمانکاری دەست دوو' : language === 'en' ? 'Subcontractor' : 'پیمانکار جز')}`
+      : ''
+  }`;
+
+  const printHeaderBtn = (
+    <button
+      type="button"
+      onClick={handlePrint}
+      className="ks-glass-close-btn"
+      title={language === 'ku' ? 'چاپکردن' : language === 'en' ? 'Print' : 'چاپ قرارداد'}
     >
-      {/* Top Header Bar */}
-      <header className="px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 shrink-0 z-20 shadow-xs no-print">
-        <div className="flex items-center gap-3">
-          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-xs border ${
-            isCompleted
-              ? 'bg-teal-500/15 border-teal-500/30 text-teal-600 dark:text-teal-400'
-              : 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400'
-          }`}>
-            <FileSignature className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
-                {contract.title}
-              </h2>
-              <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                {contract.contractNumber}
-              </span>
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 ${
-                isCompleted
-                  ? 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20'
-                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
-              }`}>
-                {isCompleted ? (
-                  <>
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>{language === 'ku' ? 'تەواوبوو (تسویەکراو)' : language === 'en' ? 'Completed & Settled' : 'پایان یافته و تسویه‌شده'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="w-3 h-3" />
-                    <span>{language === 'ku' ? 'لە جێبەجێکردن' : language === 'en' ? 'Active' : 'در حال اجرا'}</span>
-                  </>
-                )}
-              </span>
+      <Printer className="w-4.5 h-4.5" />
+    </button>
+  );
 
-              {/* Settlements Count Pill */}
-              {settlementsList.length > 0 && (
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/20 font-mono">
-                  {settlementsList.length} {language === 'ku' ? 'قۆناغ' : language === 'en' ? 'stages' : 'صورت‌وضعیت'}
-                </span>
-              )}
-
-              {/* Amendments Count Pill */}
-              {amendmentsList.length > 0 && (
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 font-mono">
-                  {amendmentsList.length} {language === 'ku' ? 'پاشکۆ' : language === 'en' ? 'addenda' : 'الحاقیه'}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
-              <HardHat className="w-3.5 h-3.5 text-amber-500" />
-              <span>{contract.counterpartyName || (language === 'ku' ? 'پەیمانکار' : language === 'en' ? 'Contractor' : 'پیمانکار')}</span>
-              {contract.type && (
-                <span className="text-[10px] text-slate-400">
-                  • {contract.type === 'master_craftsman' ? (language === 'ku' ? 'وەستاکار' : language === 'en' ? 'Master Craftsman' : 'استادکار') : (language === 'ku' ? 'پەیمانکاری دەست دوو' : language === 'en' ? 'Subcontractor' : 'پیمانکار جز')}
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="p-2.5 rounded-2xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-            title={language === 'ku' ? 'چاپکردن' : language === 'en' ? 'Print' : 'چاپ قرارداد'}
-          >
-            <Printer className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2.5 rounded-2xl text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-6" ref={printRef}>
+  return (
+    <>
+      <LiquidGlassModal
+        isOpen={isOpen}
+        onClose={onClose}
+        dir={direction}
+        size="xl"
+        accent={isCompleted ? 'emerald' : 'amber'}
+        zIndexClass="z-[100]"
+        icon={FileSignature}
+        title={contract.title}
+        badge={headerBadges}
+        subtitle={headerSubtitle}
+        headerExtra={printHeaderBtn}
+        footer={contractFooter}
+        closeOnEscape={!isAmendmentModalOpen && !payingSettlement}
+        closeOnBackdrop={!isAmendmentModalOpen && !payingSettlement}
+        shellClassName="h-[92dvh] sm:h-[90dvh]"
+        bodyClassName="px-4 sm:px-6 py-5 select-none"
+        bodyRef={printRef}
+      >
         <div className="max-w-6xl mx-auto space-y-6">
 
           {/* Quick Metrics Bar: 4 Hero Metric Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {/* 1. Total Estimated / Contract Value */}
-            <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1">
+            <div className="p-4 sm:p-5 ks-glass-card space-y-1">
               <span className="text-[11px] font-bold text-slate-400 block">
                 {language === 'ku' ? 'بەهای گشتی گرێبەست:' : language === 'en' ? 'Total Contract Value:' : 'مبلغ کل برآورد پیمان:'}
               </span>
@@ -301,7 +372,7 @@ export default function ContractDetailModal({
             </div>
 
             {/* 2. Cumulative Settled Amount to date */}
-            <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1">
+            <div className="p-4 sm:p-5 ks-glass-card space-y-1">
               <span className="text-[11px] font-bold text-slate-400 block">
                 {language === 'ku' ? 'کۆی تسویەکراوی تجمعی:' : language === 'en' ? 'Cumulative Settled to Date:' : 'کارکرد تسویه‌شده تجمعی:'}
               </span>
@@ -314,7 +385,7 @@ export default function ContractDetailModal({
             </div>
 
             {/* 3. Delay Penalty */}
-            <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1">
+            <div className="p-4 sm:p-5 ks-glass-card space-y-1">
               <span className="text-[11px] font-bold text-slate-400 block">
                 {language === 'ku' ? 'سزای دواکەوتن (ڕۆژانە):' : language === 'en' ? 'Daily Delay Penalty:' : 'جریمه تاخیر روزانه:'}
               </span>
@@ -327,7 +398,7 @@ export default function ContractDetailModal({
             </div>
 
             {/* 4. Live Day-Labor Crew Logs */}
-            <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1">
+            <div className="p-4 sm:p-5 ks-glass-card space-y-1">
               <span className="text-[11px] font-bold text-slate-400 block">
                 {language === 'ku' ? 'کارکردی ڕۆژانەی تیم (زیندوو):' : language === 'en' ? 'Live Crew Days (Calendar):' : 'کارکرد روزمزد تقویم (زنده):'}
               </span>
@@ -346,7 +417,7 @@ export default function ContractDetailModal({
             const timeline = getContractTimelineProgress(contract, todayStr, language);
             if (!timeline) return null;
             return (
-              <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
+              <div className="p-4 sm:p-5 ks-glass-card space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
                     <Clock className={`w-4 h-4 shrink-0 ${timeline.isOverdue ? 'text-rose-500 animate-pulse' : isCompleted ? 'text-teal-500' : 'text-primary'}`} />
@@ -389,7 +460,7 @@ export default function ContractDetailModal({
 
           {/* Milestones & Stage Delays Card */}
           {milestonesList.length > 0 && (
-            <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="p-4 sm:p-6 ks-glass-card space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400">
                   <Milestone className="w-4 h-4" />
@@ -513,7 +584,7 @@ export default function ContractDetailModal({
           )}
 
           {/* Scope of Work & Measurement Table Card */}
-          <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="p-4 sm:p-6 ks-glass-card space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 <Layers className="w-4 h-4 text-sky-500" />
@@ -630,7 +701,7 @@ export default function ContractDetailModal({
 
           {/* Contract Addenda Card («الحاقیه‌ها و متمم‌های قرارداد») */}
           {amendmentsList.length > 0 && (
-            <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="p-4 sm:p-6 ks-glass-card space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-purple-600 dark:text-purple-400">
                   <FilePlus2 className="w-4 h-4" />
@@ -697,7 +768,7 @@ export default function ContractDetailModal({
 
           {/* Settlements History Card («تاریخچه صورت‌وضعیت‌ها و تسویه‌های مرحله‌ای») */}
           {settlementsList.length > 0 && (
-            <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="p-4 sm:p-6 ks-glass-card space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800">
                 <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-sky-600 dark:text-sky-400">
                   <Receipt className="w-4 h-4" />
@@ -931,7 +1002,7 @@ export default function ContractDetailModal({
           )}
 
           {/* Live Crew Day-Labor Attendance Card */}
-          <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+          <div className="p-4 sm:p-6 ks-glass-card space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-slate-800">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 <div className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
@@ -999,7 +1070,7 @@ export default function ContractDetailModal({
 
           {/* Backcharges Commitments & Terms */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+            <div className="p-4 sm:p-5 ks-glass-card space-y-3">
               <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Utensils className="w-4 h-4 text-emerald-500" />
                 <span>{language === 'ku' ? 'بەرپرسیاریەتی خەرجییەکانی لاوەکی' : language === 'en' ? 'Site Expenses Responsibility' : 'تعهدات هزینه‌های جانبی کارگاه'}</span>
@@ -1020,7 +1091,7 @@ export default function ContractDetailModal({
               </div>
             </div>
 
-            <div className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2.5">
+            <div className="p-4 sm:p-5 ks-glass-card space-y-2.5">
               <span className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
                 {language === 'ku' ? 'مەرج و تێبینییەکان' : language === 'en' ? 'Terms & Notes' : 'شرایط و توضیحات تکمیلی'}
               </span>
@@ -1031,104 +1102,7 @@ export default function ContractDetailModal({
           </div>
 
         </div>
-      </main>
-
-      {/* Sticky Bottom Footer Actions Dock */}
-      <footer className="px-4 sm:px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 z-20 shadow-xs no-print">
-        <div className="max-w-6xl mx-auto w-full flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            {isFinancialLocked ? (
-              <div 
-                className="px-3 py-2 rounded-2xl text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/25 flex items-center gap-1.5 select-none"
-                title={language === 'ku' ? 'خاوەنی بەڵگەنامەی داراییە و ناسڕدرێتەوە' : language === 'en' ? 'Protected from deletion due to registered financial records' : 'قفل مالی: غیرقابل حذف به دلیل ثبت اسناد قطعی'}
-              >
-                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>{language === 'ku' ? 'قفڵی دارایی (ناسڕدرێتەوە)' : language === 'en' ? 'Financial Lock' : 'قفل مالی (غیرقابل حذف)'}</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleDelete}
-                className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-rose-600 hover:bg-rose-500/10 transition-colors flex items-center gap-1.5 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>{language === 'ku' ? 'سڕینەوە' : language === 'en' ? 'Delete' : 'حذف قرارداد'}</span>
-              </button>
-            )}
-
-            {/* Archive / Unarchive Button */}
-            <button
-              type="button"
-              onClick={handleToggleArchive}
-              className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              title={isArchived ? (language === 'ku' ? 'دەرهێنان لە ئەرشیف' : language === 'en' ? 'Unarchive' : 'خروج از بایگانی') : (language === 'ku' ? 'ئەرشیفکردنی گرێبەست' : language === 'en' ? 'Archive Contract' : 'آرشیو قرارداد')}
-            >
-              {isArchived ? <RotateCcw className="w-4 h-4 text-primary" /> : <Archive className="w-4 h-4 text-amber-500" />}
-              <span>
-                {isArchived
-                  ? (language === 'ku' ? 'خروج لە ئەرشیف' : language === 'en' ? 'Unarchive' : 'خروج از بایگانی')
-                  : (language === 'ku' ? 'ئەرشیفکردن' : language === 'en' ? 'Archive' : 'آرشیو قرارداد')}
-              </span>
-            </button>
-
-            {isActive && !isArchived && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onEdit(contract);
-                }}
-                className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit2 className="w-4 h-4" />
-                <span>{language === 'ku' ? 'دەستکاری' : language === 'en' ? 'Edit' : 'ویرایش'}</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            {isActive && (
-              <>
-                {/* 1. Add Addendum / Increase Scope Button */}
-                <button
-                  type="button"
-                  onClick={() => setIsAmendmentModalOpen(true)}
-                  className="px-4 py-2.5 rounded-2xl text-xs font-bold bg-purple-500/10 hover:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30 transition-all flex items-center gap-2 cursor-pointer active:scale-95 shadow-xs"
-                >
-                  <FilePlus2 className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                  <span>{language === 'ku' ? 'تۆمارکردنی پاشکۆ / زیادکردنی کار' : language === 'en' ? 'Add Addendum / Scope' : 'ثبت الحاقیه / افزایش حجم'}</span>
-                </button>
-
-                {/* 2. Interim Progress Settlement Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenSettlement(contract);
-                  }}
-                  className="px-4 py-2.5 rounded-2xl text-xs font-bold bg-primary hover:bg-primary-hover text-white shadow-md shadow-primary/25 transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>{language === 'ku' ? 'صورت‌وەزعییەتی قۆناغی (موقت)' : language === 'en' ? 'Interim Settlement' : 'ثبت صورت‌وضعیت مرحله‌ای'}</span>
-                </button>
-
-                {/* 3. Final Settlement Button */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenSettlement(contract);
-                  }}
-                  className="px-4 py-2.5 rounded-2xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white shadow-md shadow-teal-600/25 transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{language === 'ku' ? 'پایانی کار و تسویەی کۆتایی' : language === 'en' ? 'Final Settlement' : 'پایان کار و صورت‌وضعیت قطعی'}</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </footer>
+      </LiquidGlassModal>
 
       {/* Add Contract Amendment Modal */}
       {isAmendmentModalOpen && (
@@ -1154,6 +1128,6 @@ export default function ContractDetailModal({
           }}
         />
       )}
-    </div>
+    </>
   );
 }

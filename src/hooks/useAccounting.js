@@ -31,6 +31,7 @@ import {
 import { useProject } from '../context/ProjectContext';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
+import { emitToast } from '../context/NotificationContext';
 import { 
   getCurrentYearMonth, 
   getTodayDateString, 
@@ -41,6 +42,13 @@ import {
 } from '../utils/formatters';
 import { getDeterministicVoucher, generateNextVoucherNumber } from '../services/voucherNumberService';
 import { calculateProfitAndLoss } from '../services/profitAndLossService';
+import {
+  getFinancialYears,
+  ensureDefaultFinancialYears,
+  assertDateWritableForAccounting,
+  getFinancialYearDisplayTitle,
+  SELECTED_FY_STORAGE_KEY
+} from '../services/financialYearService';
 
 /**
  * useAccounting
@@ -77,11 +85,35 @@ export function useAccounting(options = {}) {
   const [profitAndLossBasis, setProfitAndLossBasis] = useState('realized'); // 'realized' | 'accrual'
 
   const [syncTick, setSyncTick] = useState(0);
+  const [selectedFinancialYearId, setSelectedFinancialYearIdState] = useState(() => {
+    try {
+      return localStorage.getItem(SELECTED_FY_STORAGE_KEY) || 'auto';
+    } catch (_) {
+      return 'auto';
+    }
+  });
+
+  const setSelectedFinancialYearId = useCallback((nextId) => {
+    const val = nextId || 'auto';
+    setSelectedFinancialYearIdState(val);
+    try {
+      localStorage.setItem(SELECTED_FY_STORAGE_KEY, val);
+    } catch (_) {}
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('karsync:fy-selection-changed', { detail: { id: val } }));
+    }
+  }, []);
 
   // گوش دادن به رویدادهای همگام‌سازی ابری و بارگذاری اولیه داده‌های مالی
   useEffect(() => {
     const handleSync = () => {
       setSyncTick((t) => t + 1);
+    };
+    const handleFySelectChange = (ev) => {
+      const nextId = ev?.detail?.id;
+      if (nextId) {
+        setSelectedFinancialYearIdState(nextId);
+      }
     };
     window.addEventListener('workshop-accounts-sync', handleSync);
     window.addEventListener('workshop-incomes-sync', handleSync);
@@ -91,10 +123,15 @@ export function useAccounting(options = {}) {
     window.addEventListener('workshop-cheques-sync', handleSync);
     window.addEventListener('workshop-chequebooks-sync', handleSync);
     window.addEventListener('workshop-logs-sync', handleSync);
+    window.addEventListener('workshop-financial-years-sync', handleSync);
     window.addEventListener('karsync:accounting-sync', handleSync);
+    window.addEventListener('karsync:fy-selection-changed', handleFySelectChange);
 
     purgeBankToBankTransfers().catch(console.warn);
     pullRemoteChangesSilently(false).catch(console.warn);
+
+    // Ensure at least one workspace-wide default fiscal year exists matching active calendar
+    ensureDefaultFinancialYears(calendarType).catch(console.warn);
 
     return () => {
       window.removeEventListener('workshop-accounts-sync', handleSync);
@@ -105,9 +142,41 @@ export function useAccounting(options = {}) {
       window.removeEventListener('workshop-cheques-sync', handleSync);
       window.removeEventListener('workshop-chequebooks-sync', handleSync);
       window.removeEventListener('workshop-logs-sync', handleSync);
+      window.removeEventListener('workshop-financial-years-sync', handleSync);
       window.removeEventListener('karsync:accounting-sync', handleSync);
+      window.removeEventListener('karsync:fy-selection-changed', handleFySelectChange);
     };
-  }, []);
+  }, [calendarType]);
+
+  // سال‌های مالی فضای کاری (Workspace-wide Live Query)
+  const financialYears = useLiveQuery(
+    async () => {
+      return await getFinancialYears();
+    },
+    [syncTick]
+  ) || [];
+
+  const activeDefaultFinancialYear = useMemo(() => {
+    if (!financialYears.length) return null;
+    return (
+      financialYears.find((y) => y.isDefault && y.status !== 'closed') ||
+      financialYears.find((y) => y.status !== 'closed') ||
+      financialYears.find((y) => y.isDefault) ||
+      financialYears[0]
+    );
+  }, [financialYears]);
+
+  const selectedFinancialYear = useMemo(() => {
+    if (selectedFinancialYearId === 'all') return null;
+    if (selectedFinancialYearId && selectedFinancialYearId !== 'auto') {
+      const found = financialYears.find((y) => y.id === selectedFinancialYearId);
+      if (found) return found;
+    }
+    return activeDefaultFinancialYear;
+  }, [selectedFinancialYearId, financialYears, activeDefaultFinancialYear]);
+
+  const isViewingClosedYear = Boolean(selectedFinancialYear && selectedFinancialYear.status === 'closed');
+  const isAllTimeFinancialView = selectedFinancialYearId === 'all';
 
   // ----------------------------------------------------
   // ۱. فراخوانی زنده داده‌ها از IndexedDB (Real-time Live Queries)
@@ -386,9 +455,56 @@ export function useAccounting(options = {}) {
     return shiftCalendarMonth(currentMonthPrefix, -1, calendarType, language);
   }, [currentMonthPrefix, calendarType, language]);
 
+  const inSelectedFY = useCallback((dateStr) => {
+    if (!selectedFinancialYear) return true;
+    if (!dateStr) return false;
+    const clean = String(dateStr).slice(0, 10);
+    return clean >= selectedFinancialYear.startDate && clean <= selectedFinancialYear.endDate;
+  }, [selectedFinancialYear]);
+
+  const beforeSelectedFY = useCallback((dateStr) => {
+    if (!selectedFinancialYear || !dateStr) return false;
+    return String(dateStr).slice(0, 10) < selectedFinancialYear.startDate;
+  }, [selectedFinancialYear]);
+
+  // برش‌های فیلترشده بر اساس سال مالی فعال (در حالت «کل تاریخچه» تمام داده‌ها برمی‌گردند)
+  const fyTreasuryIncomes = useMemo(
+    () => (selectedFinancialYear ? treasuryIncomes.filter((i) => inSelectedFY(i.date || i.createdAt)) : treasuryIncomes),
+    [selectedFinancialYear, treasuryIncomes, inSelectedFY]
+  );
+
+  const fyPayments = useMemo(
+    () => (selectedFinancialYear ? payments.filter((p) => inSelectedFY(p.date || p.createdAt)) : payments),
+    [selectedFinancialYear, payments, inSelectedFY]
+  );
+
+  const fyExpenses = useMemo(
+    () => (selectedFinancialYear ? expenses.filter((e) => inSelectedFY(e.expenseDate || e.date || e.createdAt)) : expenses),
+    [selectedFinancialYear, expenses, inSelectedFY]
+  );
+
+  const fyAllProjectExpenses = useMemo(
+    () => (selectedFinancialYear ? allProjectExpenses.filter((e) => inSelectedFY(e.expenseDate || e.date || e.createdAt)) : allProjectExpenses),
+    [selectedFinancialYear, allProjectExpenses, inSelectedFY]
+  );
+
+  const fyAccountTransfers = useMemo(
+    () => (selectedFinancialYear ? accountTransfers.filter((t) => inSelectedFY(t.date || t.createdAt)) : accountTransfers),
+    [selectedFinancialYear, accountTransfers, inSelectedFY]
+  );
+
+  const fyAttendanceLogs = useMemo(
+    () => (selectedFinancialYear ? attendanceLogs.filter((l) => inSelectedFY(l.date)) : attendanceLogs),
+    [selectedFinancialYear, attendanceLogs, inSelectedFY]
+  );
+
   const checkDateMatch = useCallback((dateStr) => {
     if (!dateStr) return true;
     const cleanDate = dateStr.slice(0, 10);
+
+    if (selectedFinancialYear && (cleanDate < selectedFinancialYear.startDate || cleanDate > selectedFinancialYear.endDate)) {
+      return false;
+    }
 
     if (dateFilterMode === 'month' || dateFilterMode === 'this_month') {
       const targetMonth = selectedMonth || currentMonthPrefix;
@@ -403,29 +519,37 @@ export function useAccounting(options = {}) {
       return true;
     }
     return true; // 'all'
-  }, [dateFilterMode, selectedMonth, currentMonthPrefix, lastMonthPrefix, customStartDate, customEndDate, calendarType, language]);
+  }, [selectedFinancialYear, dateFilterMode, selectedMonth, currentMonthPrefix, lastMonthPrefix, customStartDate, customEndDate, calendarType, language]);
 
   // ----------------------------------------------------
-  // ۲.۵ محاسبه زنده موجودی و دفتر معین تک‌تک حساب‌ها و صندوق‌ها
+  // ۲.۵ محاسبه زنده موجودی و دفتر معین تک‌تک حساب‌ها و صندوق‌ها (با انتقال مانده سال مالی)
   // ----------------------------------------------------
   const accountBalances = useMemo(() => {
     const defaultCash = financialAccounts.find((a) => a.type === 'cash' && a.isDefault) || financialAccounts.find((a) => a.type === 'cash');
     const defaultBank = financialAccounts.find((a) => a.type === 'bank' && a.isDefault) || financialAccounts.find((a) => a.type === 'bank');
     const defaultCashId = defaultCash ? String(defaultCash.id) : null;
     const defaultBankId = defaultBank ? String(defaultBank.id) : null;
+    const snapshotOpenings = selectedFinancialYear?.openingSnapshot?.accountOpeningBalances || null;
 
     const map = new Map();
 
     financialAccounts.forEach((acc) => {
       const isGlobalAcc = Boolean(acc.isGlobal);
       const isMaskedForUser = isGlobalAcc && !hasAllProjectsAccess;
+      const hasSnap = Boolean(
+        selectedFinancialYear &&
+        snapshotOpenings &&
+        Object.prototype.hasOwnProperty.call(snapshotOpenings, acc.id)
+      );
+      const baseOpening = hasSnap ? (Number(snapshotOpenings[acc.id]) || 0) : (Number(acc.initialBalance) || 0);
 
       map.set(String(acc.id), {
         account: acc,
-        initialBalance: Number(acc.initialBalance) || 0,
+        initialBalance: baseOpening,
+        hasSnapshotOpening: hasSnap,
         totalInflow: 0,
         totalOutflow: 0,
-        currentBalance: Number(acc.initialBalance) || 0,
+        currentBalance: baseOpening,
         projectInflow: 0,
         projectOutflow: 0,
         inflowsCount: 0,
@@ -440,6 +564,7 @@ export function useAccounting(options = {}) {
     const incomeList = hasAllProjectsAccess ? allCompanyIncomes : treasuryIncomes;
     incomeList.forEach((inc) => {
       const amt = Number(inc.amount) || 0;
+      const rawDate = (inc.date || inc.createdAt || '').slice(0, 10);
       let targetId = inc.accountId ? String(inc.accountId) : (inc.accountType === 'bank' ? defaultBankId : defaultCashId);
       if (targetId && map.has(targetId)) {
         const entry = map.get(targetId);
@@ -450,6 +575,15 @@ export function useAccounting(options = {}) {
 
         // If global account but user is restricted to a single project, skip other projects' data
         if (entry.isGlobal && !hasAllProjectsAccess && !isThisProject) return;
+
+        // تراکنش‌های قبل از سال مالی انتخابی به مانده افتتاحیه منتقل می‌شوند (در نبود Snapshot)
+        if (beforeSelectedFY(rawDate)) {
+          if (!entry.hasSnapshotOpening) {
+            entry.initialBalance += amt;
+          }
+          return;
+        }
+        if (!inSelectedFY(rawDate)) return;
 
         entry.totalInflow += amt;
         entry.inflowsCount += 1;
@@ -463,7 +597,7 @@ export function useAccounting(options = {}) {
         entry.transactions.push({
           id: inc.id,
           projectId: inc.projectId || projectId,
-          rawDate: (inc.date || inc.createdAt || '').slice(0, 10),
+          rawDate,
           time: inc.time || (inc.createdAt ? inc.createdAt.slice(11, 16) : ''),
           createdAt: inc.createdAt || (inc.date ? `${inc.date}T00:00:00Z` : ''),
           type: 'inflow',
@@ -486,6 +620,7 @@ export function useAccounting(options = {}) {
     const paymentList = hasAllProjectsAccess ? allCompanyPayments : payments;
     paymentList.forEach((p) => {
       const amt = Number(p.amount) || 0;
+      const rawDate = (p.date || p.createdAt || '').slice(0, 10);
       let targetId = p.accountId ? String(p.accountId) : (p.paymentMethod === 'bank' || p.accountType === 'bank' ? defaultBankId : defaultCashId);
       if (targetId && map.has(targetId)) {
         const entry = map.get(targetId);
@@ -498,6 +633,13 @@ export function useAccounting(options = {}) {
         if (isLoanRepayment) {
           // Only off-cycle direct cash/bank loan repayments affect cash/bank balances (payroll deductions are already netted in the settlement outflow).
           if (p.source !== 'direct_cash') return;
+          if (beforeSelectedFY(rawDate)) {
+            if (!entry.hasSnapshotOpening) {
+              entry.initialBalance += amt;
+            }
+            return;
+          }
+          if (!inSelectedFY(rawDate)) return;
           entry.totalInflow += amt;
           entry.inflowsCount += 1;
           if (isThisProject) entry.projectInflow += amt;
@@ -505,7 +647,7 @@ export function useAccounting(options = {}) {
           entry.transactions.push({
             id: p.id,
             projectId: p.projectId || projectId,
-            rawDate: (p.date || p.createdAt || '').slice(0, 10),
+            rawDate,
             time: p.time || (p.createdAt ? p.createdAt.slice(11, 16) : ''),
             createdAt: p.createdAt || (p.date ? `${p.date}T00:00:00Z` : ''),
             type: 'inflow',
@@ -524,6 +666,14 @@ export function useAccounting(options = {}) {
           return;
         }
 
+        if (beforeSelectedFY(rawDate)) {
+          if (!entry.hasSnapshotOpening) {
+            entry.initialBalance -= amt;
+          }
+          return;
+        }
+        if (!inSelectedFY(rawDate)) return;
+
         entry.totalOutflow += amt;
         entry.outflowsCount += 1;
         if (isThisProject) entry.projectOutflow += amt;
@@ -538,7 +688,7 @@ export function useAccounting(options = {}) {
         entry.transactions.push({
           id: p.id,
           projectId: p.projectId || projectId,
-          rawDate: (p.date || p.createdAt || '').slice(0, 10),
+          rawDate,
           time: p.time || (p.createdAt ? p.createdAt.slice(11, 16) : ''),
           createdAt: p.createdAt || (p.date ? `${p.date}T00:00:00Z` : ''),
           type: 'outflow',
@@ -561,6 +711,7 @@ export function useAccounting(options = {}) {
     const expenseList = hasAllProjectsAccess ? allCompanyExpenses : expenses;
     expenseList.forEach((e) => {
       const amt = Number(e.amount) || 0;
+      const rawDate = (e.expenseDate || e.createdAt || '').slice(0, 10);
       let targetId = e.accountId ? String(e.accountId) : (e.paymentMethod === 'bank' || e.accountType === 'bank' ? defaultBankId : defaultCashId);
       if (targetId && map.has(targetId)) {
         const entry = map.get(targetId);
@@ -569,6 +720,14 @@ export function useAccounting(options = {}) {
         if (!entry.isGlobal && !isThisProject) return;
         if (entry.isGlobal && !hasAllProjectsAccess && !isThisProject) return;
 
+        if (beforeSelectedFY(rawDate)) {
+          if (!entry.hasSnapshotOpening) {
+            entry.initialBalance -= amt;
+          }
+          return;
+        }
+        if (!inSelectedFY(rawDate)) return;
+
         entry.totalOutflow += amt;
         entry.outflowsCount += 1;
         if (isThisProject) entry.projectOutflow += amt;
@@ -576,7 +735,7 @@ export function useAccounting(options = {}) {
         entry.transactions.push({
           id: e.id,
           projectId: e.projectId || projectId,
-          rawDate: (e.expenseDate || e.createdAt || '').slice(0, 10),
+          rawDate,
           time: e.time || (e.createdAt ? e.createdAt.slice(11, 16) : ''),
           createdAt: e.createdAt || (e.expenseDate ? `${e.expenseDate}T00:00:00Z` : ''),
           type: 'outflow',
@@ -604,37 +763,46 @@ export function useAccounting(options = {}) {
       const createdAt = trf.createdAt || (trf.date ? `${trf.date}T00:00:00Z` : '');
       const vNo = trf.voucherNumber || getDeterministicVoucher(trf);
       const isThisProject = !trf.projectId || trf.projectId === projectId || projectId === DEFAULT_PROJECT_ID;
+      const isPrior = beforeSelectedFY(rawDate);
+      const isInside = inSelectedFY(rawDate);
+      if (!isPrior && !isInside) return;
 
       // خروجی از حساب مبدأ
       if (trf.fromAccountId && map.has(String(trf.fromAccountId))) {
         const fromEntry = map.get(String(trf.fromAccountId));
         if (fromEntry.isGlobal || isThisProject) {
           if (!fromEntry.isGlobal || hasAllProjectsAccess || isThisProject) {
-            fromEntry.totalOutflow += amt;
-            fromEntry.outflowsCount += 1;
-            if (isThisProject) fromEntry.projectOutflow += amt;
+            if (isPrior) {
+              if (!fromEntry.hasSnapshotOpening) {
+                fromEntry.initialBalance -= amt;
+              }
+            } else {
+              fromEntry.totalOutflow += amt;
+              fromEntry.outflowsCount += 1;
+              if (isThisProject) fromEntry.projectOutflow += amt;
 
-            fromEntry.transactions.push({
-              id: `${trf.id}_out`,
-              projectId: trf.projectId || projectId,
-              transferId: trf.id,
-              rawDate,
-              time,
-              createdAt,
-              type: 'outflow',
-              category: 'account_transfer',
-              categoryLabel: 'انتقال وجه بین حساب‌ها',
-              title: `انتقال به ${trf.toAccountName || 'حساب مقصد'}`,
-              description: trf.description || (trf.reference ? `پیگیری: ${trf.reference}` : ''),
-              personName: trf.toAccountName || '',
-              inflowAmount: 0,
-              outflowAmount: amt,
-              amount: amt,
-              voucherNumber: vNo,
-              isSystem: false,
-              isTransfer: true,
-              rawItem: trf
-            });
+              fromEntry.transactions.push({
+                id: `${trf.id}_out`,
+                projectId: trf.projectId || projectId,
+                transferId: trf.id,
+                rawDate,
+                time,
+                createdAt,
+                type: 'outflow',
+                category: 'account_transfer',
+                categoryLabel: 'انتقال وجه بین حساب‌ها',
+                title: `انتقال به ${trf.toAccountName || 'حساب مقصد'}`,
+                description: trf.description || (trf.reference ? `پیگیری: ${trf.reference}` : ''),
+                personName: trf.toAccountName || '',
+                inflowAmount: 0,
+                outflowAmount: amt,
+                amount: amt,
+                voucherNumber: vNo,
+                isSystem: false,
+                isTransfer: true,
+                rawItem: trf
+              });
+            }
           }
         }
       }
@@ -644,31 +812,37 @@ export function useAccounting(options = {}) {
         const toEntry = map.get(String(trf.toAccountId));
         if (toEntry.isGlobal || isThisProject) {
           if (!toEntry.isGlobal || hasAllProjectsAccess || isThisProject) {
-            toEntry.totalInflow += amt;
-            toEntry.inflowsCount += 1;
-            if (isThisProject) toEntry.projectInflow += amt;
+            if (isPrior) {
+              if (!toEntry.hasSnapshotOpening) {
+                toEntry.initialBalance += amt;
+              }
+            } else {
+              toEntry.totalInflow += amt;
+              toEntry.inflowsCount += 1;
+              if (isThisProject) toEntry.projectInflow += amt;
 
-            toEntry.transactions.push({
-              id: `${trf.id}_in`,
-              projectId: trf.projectId || projectId,
-              transferId: trf.id,
-              rawDate,
-              time,
-              createdAt,
-              type: 'inflow',
-              category: 'account_transfer',
-              categoryLabel: 'انتقال وجه بین حساب‌ها',
-              title: `دریافت از ${trf.fromAccountName || 'حساب مبدأ'}`,
-              description: trf.description || (trf.reference ? `پیگیری: ${trf.reference}` : ''),
-              personName: trf.fromAccountName || '',
-              inflowAmount: amt,
-              outflowAmount: 0,
-              amount: amt,
-              voucherNumber: vNo,
-              isSystem: false,
-              isTransfer: true,
-              rawItem: trf
-            });
+              toEntry.transactions.push({
+                id: `${trf.id}_in`,
+                projectId: trf.projectId || projectId,
+                transferId: trf.id,
+                rawDate,
+                time,
+                createdAt,
+                type: 'inflow',
+                category: 'account_transfer',
+                categoryLabel: 'انتقال وجه بین حساب‌ها',
+                title: `دریافت از ${trf.fromAccountName || 'حساب مبدأ'}`,
+                description: trf.description || (trf.reference ? `پیگیری: ${trf.reference}` : ''),
+                personName: trf.fromAccountName || '',
+                inflowAmount: amt,
+                outflowAmount: 0,
+                amount: amt,
+                voucherNumber: vNo,
+                isSystem: false,
+                isTransfer: true,
+                rawItem: trf
+              });
+            }
           }
         }
       }
@@ -681,7 +855,7 @@ export function useAccounting(options = {}) {
         entry.currentBalance = entry.totalInflow - entry.totalOutflow;
         entry.realBalance = null;
       } else {
-        // برای مدیر ارشد یا حساب محلی، موجودی واقعی با احتساب مانده اولیه محاسبه می‌گردد
+        // برای مدیر ارشد یا حساب محلی، موجودی واقعی با احتساب مانده افتتاحیه دوره محاسبه می‌گردد
         entry.currentBalance = entry.initialBalance + entry.totalInflow - entry.totalOutflow;
         entry.realBalance = entry.currentBalance;
       }
@@ -709,6 +883,9 @@ export function useAccounting(options = {}) {
     return map;
   }, [
     financialAccounts,
+    selectedFinancialYear,
+    inSelectedFY,
+    beforeSelectedFY,
     hasAllProjectsAccess,
     allCompanyIncomes,
     treasuryIncomes,
@@ -728,36 +905,36 @@ export function useAccounting(options = {}) {
   }, [accountBalances]);
 
   // ----------------------------------------------------
-  // ۳. تجمیع کلان مبالغ برای داشبورد ۴گانه تراز مالی با احتساب موجودی اولیه
+  // ۳. تجمیع کلان مبالغ برای داشبورد ۴گانه تراز مالی با احتساب مانده افتتاحیه سال مالی
   // ----------------------------------------------------
   const dashboardStats = useMemo(() => {
-    // موجودی‌های اولیه تمام حساب‌های فعال
+    // مانده افتتاحیه حساب‌های فعال در دوره جاری (با احتساب انتقال مانده سال مالی)
     let totalInitialBalances = 0;
-    financialAccounts.forEach((acc) => {
-      if (acc.isActive !== false) {
-        totalInitialBalances += Number(acc.initialBalance) || 0;
+    accountBalances.forEach((entry) => {
+      if (entry.account?.isActive !== false && !entry.isMasked) {
+        totalInitialBalances += Number(entry.initialBalance) || 0;
       }
     });
 
-    // ۱. کل بودجه دریافتی (ورودی‌ها): مجموع تمام مبالغ تنخواه و بودجه واریز شده
+    // ۱. کل بودجه دریافتی (ورودی‌ها): مجموع تمام مبالغ تنخواه و بودجه واریز شده در سال مالی
     let totalInflow = 0;
     let cashInflow = 0;
     let bankInflow = 0;
 
-    treasuryIncomes.forEach((inc) => {
+    fyTreasuryIncomes.forEach((inc) => {
       const amt = Number(inc.amount) || 0;
       totalInflow += amt;
       if (inc.accountType === 'cash') cashInflow += amt;
       else bankInflow += amt;
     });
 
-    // ۲. کل پرداختی‌ها به پرسنل: مجموع تسویه‌حساب‌ها و مساعده‌ها
+    // ۲. کل پرداختی‌ها به پرسنل: مجموع تسویه‌حساب‌ها و مساعده‌ها در سال مالی
     let totalPersonnel = 0;
     let totalAdvances = 0;
     let totalSettlements = 0;
 
     let totalBonuses = 0;
-    payments.forEach((p) => {
+    fyPayments.forEach((p) => {
       const amt = Number(p.amount) || 0;
       totalPersonnel += amt;
       if (p.type === 'advance') {
@@ -769,14 +946,14 @@ export function useAccounting(options = {}) {
       }
     });
 
-    // ۳. کل هزینه‌های کارگاه: سرجمع مبالغ فاکتورها و ماشین‌آلات پرداخت شده
+    // ۳. کل هزینه‌های کارگاه: سرجمع مبالغ فاکتورها و ماشین‌آلات پرداخت شده در سال مالی
     let totalExpenses = 0;
-    expenses.forEach((e) => {
+    fyExpenses.forEach((e) => {
       const amt = Number(e.amount) || 0;
       totalExpenses += amt;
     });
 
-    // ۴. موجودی کل خزانه = کل منابع در دسترس (موجودی اولیه حساب‌ها + ورودی‌های جدید) - کل مصارف
+    // ۴. موجودی کل خزانه = کل منابع در دسترس (مانده افتتاحیه حساب‌ها + ورودی‌های دوره) - کل مصارف دوره
     const totalOutflow = totalPersonnel + totalExpenses;
     const totalFundsAvailable = totalInitialBalances + totalInflow;
     const currentTreasuryBalance = totalFundsAvailable - totalOutflow;
@@ -791,15 +968,15 @@ export function useAccounting(options = {}) {
       totalInflow: roundCurrency(totalInflow, currency),
       cashInflow: roundCurrency(cashInflow, currency),
       bankInflow: roundCurrency(bankInflow, currency),
-      incomesCount: treasuryIncomes.length,
+      incomesCount: fyTreasuryIncomes.length,
 
       totalPersonnel: roundCurrency(totalPersonnel, currency),
       totalAdvances: roundCurrency(totalAdvances, currency),
       totalSettlements: roundCurrency(totalSettlements, currency),
-      personnelPaymentsCount: payments.length,
+      personnelPaymentsCount: fyPayments.length,
 
       totalExpenses: roundCurrency(totalExpenses, currency),
-      expensesCount: expenses.length,
+      expensesCount: fyExpenses.length,
 
       totalOutflow: roundCurrency(totalOutflow, currency),
       currentTreasuryBalance: roundCurrency(currentTreasuryBalance, currency),
@@ -808,33 +985,33 @@ export function useAccounting(options = {}) {
       personnelRatio,
       expenseRatio
     };
-  }, [financialAccounts, treasuryIncomes, payments, expenses, currency]);
+  }, [accountBalances, fyTreasuryIncomes, fyPayments, fyExpenses, currency]);
 
   // ----------------------------------------------------
   // ۳.۵ محاسبه جامع و تفکیکی صورت سود و زیان (P&L) کارگاه
   // ----------------------------------------------------
   const profitAndLossData = useMemo(() => {
     return calculateProfitAndLoss({
-      incomes: treasuryIncomes,
-      expenses,
-      payments,
-      attendanceLogs,
+      incomes: fyTreasuryIncomes,
+      expenses: fyExpenses,
+      payments: fyPayments,
+      attendanceLogs: fyAttendanceLogs,
       workers,
       counterparties,
       currency,
       basis: profitAndLossBasis,
       dateFilter: {
         mode: dateFilterMode,
-        startDate: customStartDate,
-        endDate: customEndDate,
+        startDate: customStartDate || selectedFinancialYear?.startDate || '',
+        endDate: customEndDate || selectedFinancialYear?.endDate || '',
         selectedMonth
       }
     });
   }, [
-    treasuryIncomes,
-    expenses,
-    payments,
-    attendanceLogs,
+    fyTreasuryIncomes,
+    fyExpenses,
+    fyPayments,
+    fyAttendanceLogs,
     workers,
     counterparties,
     currency,
@@ -842,7 +1019,8 @@ export function useAccounting(options = {}) {
     dateFilterMode,
     customStartDate,
     customEndDate,
-    selectedMonth
+    selectedMonth,
+    selectedFinancialYear
   ]);
 
   // ----------------------------------------------------
@@ -860,7 +1038,7 @@ export function useAccounting(options = {}) {
     };
 
     // ۱. تراکنش‌های ورودی (تنخواه و واریزی‌ها)
-    treasuryIncomes.forEach((inc) => {
+    fyTreasuryIncomes.forEach((inc) => {
       const dateStr = (inc.date || inc.createdAt || '').slice(0, 10);
       const acc = inc.accountId ? accountMap.get(String(inc.accountId)) : null;
       const cp = inc.counterpartyId ? counterpartyMap.get(String(inc.counterpartyId)) : null;
@@ -902,7 +1080,7 @@ export function useAccounting(options = {}) {
     });
 
     // ۲. تراکنش‌های پرداختی پرسنل و پیمانکاران (مساعده، تسویه دستمزد، وام، اقساط صورت‌وضعیت قرارداد)
-    payments.forEach((p) => {
+    fyPayments.forEach((p) => {
       const dateStr = (p.date || p.createdAt || '').slice(0, 10);
       const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
       const isBonus = p.type === 'bonus' || p.type === 'eid';
@@ -955,7 +1133,7 @@ export function useAccounting(options = {}) {
     });
 
     // ۳. تراکنش‌های هزینه کارگاه و صورت‌وضعیت‌های تعهدی قرارداد
-    allProjectExpenses.forEach((e) => {
+    fyAllProjectExpenses.forEach((e) => {
       const dateStr = (e.expenseDate || e.createdAt || '').slice(0, 10);
       const acc = e.accountId ? accountMap.get(String(e.accountId)) : null;
       const isContract = Boolean(e.isContractSettlement || e.contractId);
@@ -1003,7 +1181,7 @@ export function useAccounting(options = {}) {
     });
 
     // ۴. تراکنش‌های انتقال وجه بین حساب‌ها (کارت به کارت / صندوق به بانک)
-    accountTransfers.forEach((trf) => {
+    fyAccountTransfers.forEach((trf) => {
       const dateStr = (trf.date || trf.createdAt || '').slice(0, 10);
       const createdAt = trf.createdAt || `${dateStr}T00:00:00Z`;
       const normalizedStatus = (trf.status === 'approved' || trf.approval_status === 'approved') ? 'approved' : 'draft';
@@ -1078,20 +1256,118 @@ export function useAccounting(options = {}) {
       });
     });
 
+    // ۵. سطرهای سیستمی سند افتتاحیه (OP) و سند اختتامیه (CL) در صورت انتخاب سال مالی
+    const fyTitle = selectedFinancialYear ? getFinancialYearDisplayTitle(selectedFinancialYear, language) : '';
+    const openingTotalFromAccounts = selectedFinancialYear ? dashboardStats.totalInitialBalances : 0;
+
+    if (selectedFinancialYear && (selectedFinancialYear.openingSnapshot || openingTotalFromAccounts !== 0)) {
+      const shortCode = String(selectedFinancialYear.code || selectedFinancialYear.startDate?.slice(0, 4) || '').slice(-2);
+      const opVoucher = selectedFinancialYear.openingVoucherNo || `OP-${shortCode}-001`;
+      const opTitle =
+        language === 'ku'
+          ? `بەڵگەی کردنەوەی خول (${fyTitle})`
+          : language === 'en'
+          ? `Opening Balance Entry (${fyTitle})`
+          : `سند افتتاحیه دوره (${fyTitle})`;
+      const opDesc = selectedFinancialYear.openingSnapshot?.sourceYearTitle
+        ? language === 'ku'
+          ? `گواستنەوەی باڵانسی کۆتایی لە ${selectedFinancialYear.openingSnapshot.sourceYearTitle}`
+          : language === 'en'
+          ? `Carried forward from closed period: ${selectedFinancialYear.openingSnapshot.sourceYearTitle}`
+          : `انتقال خودکار مانده پایان دوره از ${selectedFinancialYear.openingSnapshot.sourceYearTitle}`
+        : language === 'ku'
+        ? 'باڵانسی سەرەتایی سندوق و هەژمارە بانکییەکان لە سەرەتای ساڵی دارایی'
+        : language === 'en'
+        ? 'Opening cash and bank balances carried into the fiscal year'
+        : 'مانده اول دوره صندوق‌ها و حساب‌های بانکی در آغاز سال مالی';
+
+      rawTransactions.push({
+        id: `fy_opening_${selectedFinancialYear.id}`,
+        rawDate: selectedFinancialYear.startDate,
+        createdAt: `${selectedFinancialYear.startDate}T00:00:00.000Z`,
+        type: openingTotalFromAccounts >= 0 ? 'inflow' : 'outflow',
+        category: 'fiscal_opening',
+        categoryLabel: language === 'ku' ? 'سەندی کردنەوە' : language === 'en' ? 'Opening Voucher' : 'سند افتتاحیه',
+        amount: Math.abs(openingTotalFromAccounts),
+        accountType: 'bank',
+        accountId: null,
+        accountName: language === 'ku' ? 'هەموو هەژمارەکان' : language === 'en' ? 'All Accounts' : 'کلیه حساب‌ها و صندوق‌ها',
+        title: opTitle,
+        description: opDesc,
+        tableName: 'financialYears',
+        voucherNumber: opVoucher,
+        status: 'approved',
+        isSystem: true,
+        isFiscalEntry: true,
+        fiscalEntryKind: 'opening',
+        sortOrderPriority: -1,
+        rawItem: selectedFinancialYear
+      });
+    }
+
+    if (selectedFinancialYear && selectedFinancialYear.status === 'closed' && selectedFinancialYear.closingSnapshot) {
+      const cs = selectedFinancialYear.closingSnapshot;
+      const shortCode = String(selectedFinancialYear.code || selectedFinancialYear.endDate?.slice(0, 4) || '').slice(-2);
+      const clVoucher = selectedFinancialYear.closingVoucherNo || `CL-${shortCode}-001`;
+      const clTitle =
+        language === 'ku'
+          ? `بەڵگەی داخستنی ساڵی دارایی (${fyTitle})`
+          : language === 'en'
+          ? `Fiscal Year Closing Entry (${fyTitle})`
+          : `سند اختتامیه سال مالی (${fyTitle})`;
+      const clDesc =
+        language === 'ku'
+          ? `قازانج/زیانی پوخت: ${Number(cs.netProfitLoss || 0).toLocaleString()} | باڵانسی کۆتایی: ${Number(cs.totalCashAndBank || 0).toLocaleString()}`
+          : language === 'en'
+          ? `Net P&L: ${Number(cs.netProfitLoss || 0).toLocaleString()} | Ending Cash & Bank: ${Number(cs.totalCashAndBank || 0).toLocaleString()}`
+          : `سود/زیان خالص دوره: ${Number(cs.netProfitLoss || 0).toLocaleString()} | مانده پایانی خزانه: ${Number(cs.totalCashAndBank || 0).toLocaleString()}`;
+
+      rawTransactions.push({
+        id: `fy_closing_${selectedFinancialYear.id}`,
+        rawDate: selectedFinancialYear.endDate,
+        createdAt: `${selectedFinancialYear.endDate}T23:59:59.999Z`,
+        type: (Number(cs.netProfitLoss) || 0) >= 0 ? 'inflow' : 'outflow',
+        category: 'fiscal_closing',
+        categoryLabel: language === 'ku' ? 'سەندی داخستن' : language === 'en' ? 'Closing Voucher' : 'سند اختتامیه',
+        amount: Math.abs(Number(cs.totalCashAndBank) || 0),
+        accountType: 'bank',
+        accountId: null,
+        accountName: language === 'ku' ? 'هەموو هەژمارەکان' : language === 'en' ? 'All Accounts' : 'کلیه حساب‌ها و صندوق‌ها',
+        title: clTitle,
+        description: clDesc,
+        tableName: 'financialYears',
+        voucherNumber: clVoucher,
+        status: 'approved',
+        approvedBy: selectedFinancialYear.closedBy || null,
+        approvedAt: selectedFinancialYear.closedAt || null,
+        isSystem: true,
+        isFiscalEntry: true,
+        fiscalEntryKind: 'closing',
+        affectsRunningBalance: false,
+        sortOrderPriority: 1,
+        rawItem: selectedFinancialYear
+      });
+    }
+
     // مرتب‌سازی صعودی جهت محاسبه دقیق موجودی پس از هر تراکنش (Running Balance)
     rawTransactions.sort((a, b) => {
       if (a.rawDate !== b.rawDate) {
         return a.rawDate.localeCompare(b.rawDate);
       }
+      const pa = a.sortOrderPriority || 0;
+      const pb = b.sortOrderPriority || 0;
+      if (pa !== pb) return pa - pb;
       return (a.createdAt || '').localeCompare(b.createdAt || '');
     });
 
     let runningAccumulator = 0;
     const ledgerWithBalances = rawTransactions.map((tx, idx) => {
-      if (tx.type === 'inflow') {
-        runningAccumulator += tx.amount;
-      } else {
-        runningAccumulator -= tx.amount;
+      if (tx.affectsRunningBalance !== false) {
+        if (tx.type === 'inflow') {
+          runningAccumulator += tx.amount;
+        } else {
+          runningAccumulator -= tx.amount;
+        }
       }
       return {
         ...tx,
@@ -1112,6 +1388,7 @@ export function useAccounting(options = {}) {
 
       // فیلتر حساب یا نوع حساب (صندوق / بانک / حساب خاص)
       if (accountTypeFilter !== 'all') {
+        if (tx.isFiscalEntry) return false;
         if (accountTypeFilter === 'cash' && tx.accountType !== 'cash') return false;
         else if (accountTypeFilter === 'bank' && tx.accountType !== 'bank') return false;
         else if (accountTypeFilter !== 'cash' && accountTypeFilter !== 'bank') {
@@ -1170,6 +1447,9 @@ export function useAccounting(options = {}) {
       if (b.rawDate !== a.rawDate) {
         return b.rawDate.localeCompare(a.rawDate);
       }
+      const pa = a.sortOrderPriority || 0;
+      const pb = b.sortOrderPriority || 0;
+      if (pb !== pa) return pb - pa;
       return (b.createdAt || '').localeCompare(a.createdAt || '');
     });
 
@@ -1178,7 +1458,23 @@ export function useAccounting(options = {}) {
       filteredLedgerItems: filtered,
       ledgerStats: { total, draft, approved, amended }
     };
-  }, [treasuryIncomes, payments, allProjectExpenses, accountTransfers, workerMap, counterpartyMap, accountMap, checkDateMatch, categoryFilter, accountTypeFilter, searchQuery, approvalStatusFilter]);
+  }, [
+    fyTreasuryIncomes,
+    fyPayments,
+    fyAllProjectExpenses,
+    fyAccountTransfers,
+    selectedFinancialYear,
+    dashboardStats.totalInitialBalances,
+    language,
+    workerMap,
+    counterpartyMap,
+    accountMap,
+    checkDateMatch,
+    categoryFilter,
+    accountTypeFilter,
+    searchQuery,
+    approvalStatusFilter
+  ]);
 
   // ----------------------------------------------------
   // ۵. تجمیع روزانه جریان نقدینگی (Cash Flow Chart Data)
@@ -1203,7 +1499,7 @@ export function useAccounting(options = {}) {
     });
 
     // مجموع ورودی‌های این ماه
-    treasuryIncomes.forEach((inc) => {
+    fyTreasuryIncomes.forEach((inc) => {
       const dStr = (inc.date || inc.createdAt || '').slice(0, 10);
       if (dailyMap[dStr]) {
         dailyMap[dStr].inflow += Number(inc.amount) || 0;
@@ -1211,7 +1507,7 @@ export function useAccounting(options = {}) {
     });
 
     // مجموع خروجی‌های پرسنل این ماه
-    payments.forEach((p) => {
+    fyPayments.forEach((p) => {
       const dStr = (p.date || p.createdAt || '').slice(0, 10);
       if (dailyMap[dStr]) {
         dailyMap[dStr].outflow += Number(p.amount) || 0;
@@ -1219,7 +1515,7 @@ export function useAccounting(options = {}) {
     });
 
     // مجموع خروجی‌های فاکتورهای این ماه
-    expenses.forEach((e) => {
+    fyExpenses.forEach((e) => {
       const dStr = (e.expenseDate || e.createdAt || '').slice(0, 10);
       if (dailyMap[dStr]) {
         dailyMap[dStr].outflow += Number(e.amount) || 0;
@@ -1251,7 +1547,7 @@ export function useAccounting(options = {}) {
       monthTotalOutflow: roundCurrency(monthTotalOutflow, currency),
       monthNetBalance: roundCurrency(monthTotalInflow - monthTotalOutflow, currency)
     };
-  }, [selectedMonth, treasuryIncomes, payments, expenses, currency, calendarType, language]);
+  }, [selectedMonth, fyTreasuryIncomes, fyPayments, fyExpenses, currency, calendarType, language]);
 
   // ----------------------------------------------------
   // ۶. متدهای CRUD برای مدیریت واریزی‌ها و شارژ تنخواه
@@ -1268,11 +1564,16 @@ export function useAccounting(options = {}) {
 
     const now = new Date();
     const effectiveDate = date || getTodayDateString();
+    const fyCheck = await assertDateWritableForAccounting(effectiveDate);
+    if (fyCheck.isOutOfRange && fyCheck.warning) {
+      emitToast({ type: 'warning', message: fyCheck.warning });
+    }
     const voucherNumber = await generateNextVoucherNumber({ date: effectiveDate, isDraft: true });
 
     const newRecord = {
       id: generateTreasuryIncomeId(),
       projectId,
+      financialYearId: fyCheck.financialYearId,
       counterpartyId: counterpartyId || null,
       userId: user?.id || user?.userId || 'default_user',
       amount: numAmount,
@@ -1309,7 +1610,17 @@ export function useAccounting(options = {}) {
       throw new Error('اسناد مالی تایید نهایی شده به جهت الزامات حسابداری غیرقابل ویرایش مستقیم هستند.');
     }
 
-    const cleanMods = { ...modifications, updatedAt: new Date().toISOString() };
+    const targetDate = modifications?.date || existing?.date || getTodayDateString();
+    const fyCheck = await assertDateWritableForAccounting(targetDate, existing?.date || null);
+    if (fyCheck.isOutOfRange && fyCheck.warning) {
+      emitToast({ type: 'warning', message: fyCheck.warning });
+    }
+
+    const cleanMods = {
+      ...modifications,
+      financialYearId: fyCheck.financialYearId ?? existing?.financialYearId ?? null,
+      updatedAt: new Date().toISOString()
+    };
     if ('amount' in cleanMods) {
       cleanMods.amount = Number(String(cleanMods.amount).replace(/,/g, '')) || 0;
     }
@@ -1329,6 +1640,10 @@ export function useAccounting(options = {}) {
 
   const deleteIncome = useCallback(async (id) => {
     if (!id) throw new Error('شناسه واریزی الزامی است');
+    const existing = await db.treasuryIncomes.get(id);
+    if (existing?.date) {
+      await assertDateWritableForAccounting(existing.date);
+    }
     await deleteTreasuryIncomeLive(id).catch(console.warn);
   }, []);
 
@@ -1562,11 +1877,16 @@ export function useAccounting(options = {}) {
 
     const now = new Date();
     const effectiveDate = date || getTodayDateString();
+    const fyCheck = await assertDateWritableForAccounting(effectiveDate);
+    if (fyCheck.isOutOfRange && fyCheck.warning) {
+      emitToast({ type: 'warning', message: fyCheck.warning });
+    }
     const voucherNumber = await generateNextVoucherNumber({ date: effectiveDate, isDraft: true });
 
     const newTransfer = {
       id: generateTransferId(),
       projectId,
+      financialYearId: fyCheck.financialYearId,
       userId: user?.id || user?.userId || 'default_user',
       fromAccountId: String(fromAcc.id),
       fromAccountName: fromAcc.name,
@@ -1601,6 +1921,10 @@ export function useAccounting(options = {}) {
 
   const deleteTransfer = useCallback(async (transferId) => {
     if (!transferId) return;
+    const existing = db.accountTransfers ? await db.accountTransfers.get(transferId) : null;
+    if (existing?.date) {
+      await assertDateWritableForAccounting(existing.date);
+    }
     await deleteAccountTransferLive(transferId).catch(console.warn);
   }, []);
 
@@ -1613,9 +1937,12 @@ export function useAccounting(options = {}) {
   }, [projectId]);
 
   const deleteDraftLedgerItem = useCallback(async (tx) => {
-    if (!tx) return;
+    if (!tx || tx.isFiscalEntry) return;
     if (tx.status === 'approved' || tx.approval_status === 'approved') {
       throw new Error('اسناد مالی تایید نهایی شده به جهت الزامات مالی و حسابداری غیرقابل حذف هستند.');
+    }
+    if (tx.rawDate) {
+      await assertDateWritableForAccounting(tx.rawDate);
     }
 
     const tbl = tx.tableName || (tx.type === 'inflow' ? 'treasuryIncomes' : 'payments');
@@ -1646,7 +1973,10 @@ export function useAccounting(options = {}) {
       if (typeof item === 'string') {
         tx = ledgerItems.find((li) => li.id === item);
       }
-      if (!tx || tx.status === 'approved' || tx.approval_status === 'approved') continue;
+      if (!tx || tx.isFiscalEntry || tx.status === 'approved' || tx.approval_status === 'approved') continue;
+      if (tx.rawDate) {
+        await assertDateWritableForAccounting(tx.rawDate);
+      }
 
       const tbl = tx.tableName || (tx.type === 'inflow' ? 'treasuryIncomes' : 'payments');
       if (tbl === 'accountTransfers') {
@@ -1673,16 +2003,24 @@ export function useAccounting(options = {}) {
   return {
     projectId,
     currency,
+    // سال‌های مالی فضای کاری (Workspace-wide Fiscal Years)
+    financialYears,
+    selectedFinancialYearId,
+    setSelectedFinancialYearId,
+    selectedFinancialYear,
+    activeDefaultFinancialYear,
+    isViewingClosedYear,
+    isAllTimeFinancialView,
     // آمار داشبورد ۴گانه
     dashboardStats,
     // موتور و داده‌های صورت سود و زیان (P&L)
     profitAndLossData,
     profitAndLossBasis,
     setProfitAndLossBasis,
-    // لیست‌های خام و تفکیک شده
-    treasuryIncomes,
-    payments,
-    expenses,
+    // لیست‌های خام و تفکیک شده (فیلترشده بر اساس سال مالی فعال)
+    treasuryIncomes: fyTreasuryIncomes,
+    payments: fyPayments,
+    expenses: fyExpenses,
     // حساب‌های بانکی و صندوق‌ها
     financialAccounts,
     defaultAccount,
@@ -1730,7 +2068,7 @@ export function useAccounting(options = {}) {
     chequebooks,
     chequeStats,
     // متدهای انتقال بین حساب‌ها (حساب به حساب)
-    accountTransfers,
+    accountTransfers: fyAccountTransfers,
     transferBetweenAccounts,
     deleteTransfer,
     // همگام‌سازی فوری حساب‌ها

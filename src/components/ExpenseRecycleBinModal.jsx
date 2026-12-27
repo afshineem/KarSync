@@ -363,7 +363,7 @@ export default function ExpenseRecycleBinModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
       <div 
         dir={direction} 
         className="bg-white dark:bg-slate-900 w-full max-w-4xl rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
@@ -678,7 +678,7 @@ export default function ExpenseRecycleBinModal({ isOpen, onClose }) {
 
       {/* Confirmation Modal: Delete Permanently */}
       {itemToDeletePermanently && (
-        <div className="fixed inset-0 z-60 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-60 bg-slate-900/80 flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div dir={direction} className="bg-white dark:bg-slate-900 p-6 rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-7 h-7" />
@@ -715,7 +715,7 @@ export default function ExpenseRecycleBinModal({ isOpen, onClose }) {
 
       {/* Confirmation Modal: Empty Trash */}
       {showConfirmEmptyTrash && (
-        <div className="fixed inset-0 z-60 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-60 bg-slate-900/80 flex items-center justify-center p-4 animate-in fade-in duration-150">
           <div dir={direction} className="bg-white dark:bg-slate-900 p-6 rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl text-center space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-500 flex items-center justify-center mx-auto">
               <Trash2 className="w-7 h-7" />
@@ -751,7 +751,7 @@ export default function ExpenseRecycleBinModal({ isOpen, onClose }) {
       {previewReceiptUrl && (
         <div 
           onClick={() => setPreviewReceiptUrl(null)}
-          className="fixed inset-0 z-70 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[70] bg-slate-950/80 flex items-center justify-center p-4 animate-in fade-in"
         >
           <div className="relative max-w-3xl max-h-[85vh] bg-white dark:bg-slate-900 rounded-3xl p-2 shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
             <button

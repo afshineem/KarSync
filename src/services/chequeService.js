@@ -15,6 +15,7 @@ import {
   pushTreasuryIncomeLive,
   pushExpenseLive
 } from './realtimeSync';
+import { assertDateWritableForAccounting } from './financialYearService';
 
 /**
  * Service for Cheque & Commercial Notes Management (سیستم جامع مدیریت چک و اسناد تجاری)
@@ -60,6 +61,9 @@ export async function createCheque(data, currentUser = null) {
   }
 
   const now = new Date().toISOString();
+  const effectiveIssueDate = data.issueDate || now.split('T')[0];
+  const fyCheck = await assertDateWritableForAccounting(effectiveIssueDate);
+
   const id = generateChequeId();
   const userName = currentUser?.name || currentUser?.title || currentUser?.email || 'مدیر';
   const userId = currentUser?.id || currentUser?.userId || 'default_user';
@@ -68,7 +72,7 @@ export async function createCheque(data, currentUser = null) {
   let voucherNumber = data.voucherNumber;
   if (!voucherNumber) {
     try {
-      voucherNumber = await generateNextVoucherNumber(projectId, 'cheque', data.dueDate || data.issueDate || now);
+      voucherNumber = await generateNextVoucherNumber({ date: data.dueDate || effectiveIssueDate, isDraft: true });
     } catch (_) {
       voucherNumber = `CHK-${Date.now().toString().slice(-6)}`;
     }
@@ -79,6 +83,7 @@ export async function createCheque(data, currentUser = null) {
   const chequeRecord = {
     id,
     projectId,
+    financialYearId: fyCheck.financialYearId,
     type, // 'inward' | 'outward'
     bankAccountId: data.bankAccountId || null,
     bankName: data.bankName || '',
@@ -92,7 +97,7 @@ export async function createCheque(data, currentUser = null) {
     workerId: data.workerId || null,
     amount,
     currency: data.currency || 'IQD',
-    issueDate: data.issueDate || now.split('T')[0],
+    issueDate: effectiveIssueDate,
     dueDate: data.dueDate || now.split('T')[0],
     purpose: data.purpose || '',                       // بابت / شرح صدور
     status: initialStatus,
@@ -150,6 +155,11 @@ export async function updateCheque(id, updates, currentUser = null) {
   const existing = await db.cheques.get(id);
   if (!existing) throw new Error('Cheque not found');
 
+  await assertDateWritableForAccounting(
+    updates.clearedDate || updates.issueDate || existing.issueDate,
+    existing.clearedDate || existing.issueDate
+  );
+
   const now = new Date().toISOString();
   const userName = currentUser?.name || currentUser?.title || currentUser?.email || 'مدیر';
   const userId = currentUser?.id || currentUser?.userId || 'default_user';
@@ -187,6 +197,8 @@ export async function deleteCheque(id) {
   const existing = await db.cheques.get(id);
   if (!existing) return;
 
+  await assertDateWritableForAccounting(existing.clearedDate || existing.issueDate);
+
   await db.cheques.delete(id);
 
   if (typeof window !== 'undefined') {
@@ -209,6 +221,7 @@ export async function clearCheque(id, clearData = {}, currentUser = null) {
 
   const now = new Date().toISOString();
   const clearedDate = clearData.clearedDate || now.split('T')[0];
+  await assertDateWritableForAccounting(clearedDate);
   const clearedAccountId = clearData.clearedAccountId || cheque.bankAccountId;
   const bankTrackingCode = clearData.bankTrackingCode || cheque.bankTrackingCode || '';
   const bankDocumentNumber = clearData.bankDocumentNumber || cheque.bankDocumentNumber || cheque.chequeNumber || '';

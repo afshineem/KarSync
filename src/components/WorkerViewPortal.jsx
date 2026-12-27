@@ -2837,7 +2837,7 @@ export function WorkerViewPortal({ theme, toggleTheme }) {
                       <div className="md:col-span-2 font-bold text-slate-900 dark:text-white flex items-center gap-1.5 flex-wrap">
                         <span className="truncate">{l.workerName}</span>
                         {l.workerTeamRole === 'Master' && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold">
                             {labels.masterRole}
                           </span>
                         )}

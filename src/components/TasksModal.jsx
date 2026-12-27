@@ -613,7 +613,7 @@ export function TasksModal({
       {/* Delete Confirmation Dialog */}
       {taskToDelete && (
         <div
-          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn"
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-950/60 animate-fadeIn"
           onClick={() => setTaskToDelete(null)}
           dir={direction}
         >

@@ -1143,8 +1143,9 @@ export function DashboardView({ onOpenLoggingModal, setActiveTab }) {
 
                 {canManageUsers && (
                   <button
+                    type="button"
                     onClick={() => openGlobalSettings('projects')}
-                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-blue-50/80 dark:bg-blue-500/10 hover:bg-blue-100 dark:hover:bg-blue-500/20 text-xs font-bold text-blue-600 dark:text-blue-400 transition-colors cursor-pointer shrink-0"
                   >
                     {copy.manageSectionsBtn}
                   </button>
@@ -1221,8 +1222,9 @@ export function DashboardView({ onOpenLoggingModal, setActiveTab }) {
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => setIsTasksModalOpen(true)}
-                    className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-sky-50/80 dark:bg-sky-500/10 hover:bg-sky-100 dark:hover:bg-sky-500/20 text-xs font-bold text-sky-600 dark:text-sky-400 transition-colors cursor-pointer shrink-0"
                   >
                     {copy.viewAllTasksBtn}
                   </button>

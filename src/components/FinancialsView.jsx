@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, DEFAULT_PROJECT_ID } from '../db/db';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -36,6 +37,8 @@ import { GeneralLedgerTable } from './accounting/GeneralLedgerTable';
 import { StaffLoansSection } from './accounting/StaffLoansSection';
 import ChequesManagementSection from './accounting/ChequesManagementSection';
 import { ProfitLossSection } from './accounting/ProfitLossSection';
+import FinancialYearsModal from './accounting/FinancialYearsModal';
+import { getFinancialYearDisplayTitle, recalculateOpeningSnapshot } from '../services/financialYearService';
 
 // Utilities & LiveSync
 import { calculateWorkerFinancials } from '../utils/settlementCalculations.js';
@@ -59,6 +62,7 @@ import {
   Receipt, 
   PlusCircle, 
   Calendar, 
+  CalendarDays,
   CalendarRange, 
   Users, 
   Check, 
@@ -93,7 +97,10 @@ import {
   TrendingDown,
   Calculator,
   FileCheck2,
-  Scale
+  Scale,
+  Lock,
+  RefreshCw,
+  Settings2
 } from 'lucide-react';
 
 const SUMMARY_LAYOUT_KEY = 'karsync_financials_worker_layout';
@@ -538,8 +545,15 @@ export function FinancialsView() {
     } catch (_) {}
   };
 
-  // Accounting Hook (Supplies Treasury, Accounts, and Two-Stage Approval Ledger logic)
+  // Accounting Hook (Supplies Treasury, Accounts, Fiscal Years, and Two-Stage Approval Ledger logic)
   const {
+    financialYears = [],
+    selectedFinancialYearId,
+    setSelectedFinancialYearId,
+    selectedFinancialYear,
+    activeDefaultFinancialYear,
+    isViewingClosedYear,
+    isAllTimeFinancialView,
     financialAccounts: accounts = [],
     accountBalances = new Map(),
     addIncome,
@@ -573,6 +587,52 @@ export function FinancialsView() {
     profitAndLossBasis,
     setProfitAndLossBasis
   } = useAccounting();
+
+  const [isFinancialYearsModalOpen, setIsFinancialYearsModalOpen] = useState(false);
+  const [isFyDropdownOpen, setIsFyDropdownOpen] = useState(false);
+  const [isRecalculatingOpening, setIsRecalculatingOpening] = useState(false);
+  const [fyMenuPos, setFyMenuPos] = useState({ top: 0, left: 12, width: 300 });
+  const fyDropdownRef = useRef(null);
+  const fyMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!isFyDropdownOpen) return;
+    const updatePosition = () => {
+      if (!fyDropdownRef.current) return;
+      const rect = fyDropdownRef.current.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const menuWidth = Math.min(vw >= 640 ? 320 : 288, vw - 24);
+      const isRtlDir = direction === 'rtl';
+      let left = isRtlDir ? rect.left : rect.right - menuWidth;
+      left = Math.max(12, Math.min(left, vw - menuWidth - 12));
+      setFyMenuPos({
+        top: rect.bottom + 8,
+        left,
+        width: menuWidth
+      });
+    };
+    updatePosition();
+    const handleOutsideClick = (e) => {
+      const inTrigger = fyDropdownRef.current && fyDropdownRef.current.contains(e.target);
+      const inMenu = fyMenuRef.current && fyMenuRef.current.contains(e.target);
+      if (!inTrigger && !inMenu) {
+        setIsFyDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setIsFyDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isFyDropdownOpen, direction]);
 
   const { hasPermission } = usePermissions();
   const canManageSettlement = hasPermission('settlement.manage');
@@ -782,6 +842,9 @@ export function FinancialsView() {
   const isInSelectedPeriod = (dateStr) => {
     if (!dateStr) return false;
     const cleanDate = String(dateStr).slice(0, 10);
+    if (selectedFinancialYear && (cleanDate < selectedFinancialYear.startDate || cleanDate > selectedFinancialYear.endDate)) {
+      return false;
+    }
     if (filterMode === 'all') {
       return true;
     }
@@ -953,7 +1016,7 @@ export function FinancialsView() {
       topCounterparties: counterpartiesList,
       hasAnyRecordsAllTime
     };
-  }, [allPayments, allExpenses, allIncomes, allTransfers, categoryMap, counterpartiesMap, workers, filterMode, selectedMonth, fromDate, toDate, c]);
+  }, [allPayments, allExpenses, allIncomes, allTransfers, categoryMap, counterpartiesMap, workers, filterMode, selectedMonth, fromDate, toDate, selectedFinancialYear, c]);
 
   // Month navigation helpers
   const handleShiftMonth = (delta) => {
@@ -1223,13 +1286,13 @@ export function FinancialsView() {
   };
 
   return (
-    <div className="space-y-5 select-none pb-12 animate-in fade-in duration-300">
+    <div className="space-y-5 pb-12 animate-in fade-in duration-300">
 
       {/* ======================================================== */}
       {/* 1. TOP HEADER (همگام با زبان طراحی کارسینک و گزارش کارکرد)  */}
       {/* ======================================================== */}
-      <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="relative z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl rounded-3xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           
           {/* Right: Module Title & Icon */}
           <div className="flex items-center gap-3.5">
@@ -1246,54 +1309,217 @@ export function FinancialsView() {
             </div>
           </div>
 
-          {/* Left: General Utilities Dock (همگام با داک گزارش کارکرد) */}
-          <div className="h-[52px] sm:h-[56px] flex items-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shadow-inner shrink-0 backdrop-blur-md self-end sm:self-auto">
-            {/* دکمه طرف‌حساب‌ها */}
-            {canManageAccounting && (
+          {/* Left: Fiscal Year Switcher + General Utilities Dock */}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* Fiscal Year Switcher Dropdown */}
+            <div ref={fyDropdownRef} className="relative">
               <button
                 type="button"
-                onClick={() => setIsCounterpartiesModalOpen(true)}
-                className="h-full px-2.5 sm:px-3 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-white hover:bg-sky-500 dark:hover:bg-sky-500 rounded-xl transition-all duration-200 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs bg-sky-500/10 dark:bg-sky-500/10 border border-sky-500/20"
-                title={c.counterpartiesBtn}
+                onClick={() => setIsFyDropdownOpen((prev) => !prev)}
+                className={`h-[52px] sm:h-[56px] px-3.5 rounded-2xl border backdrop-blur-md flex items-center gap-2.5 text-xs font-extrabold transition-all active:scale-95 cursor-pointer shadow-xs ${
+                  isViewingClosedYear
+                    ? 'bg-amber-50/90 dark:bg-amber-950/50 border-amber-300/80 dark:border-amber-700/70 text-amber-800 dark:text-amber-200'
+                    : isAllTimeFinancialView
+                    ? 'bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-300/80 dark:border-indigo-700/70 text-indigo-800 dark:text-indigo-200'
+                    : 'bg-white/90 dark:bg-slate-800/90 border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 hover:border-sky-400/70'
+                }`}
               >
-                <Briefcase className="w-4.5 h-4.5 shrink-0" />
-                <span className="hidden sm:inline">{c.counterpartiesLabel}</span>
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                    isViewingClosedYear
+                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                      : isAllTimeFinancialView
+                      ? 'bg-indigo-500/20 text-indigo-600 dark:text-indigo-400'
+                      : 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                  }`}
+                >
+                  {isViewingClosedYear ? <Lock className="w-4 h-4" /> : <CalendarDays className="w-4 h-4" />}
+                </div>
+                <div className="text-start leading-tight">
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    {language === 'ku' ? 'ساڵی دارایی' : language === 'en' ? 'Fiscal Year' : 'سال مالی'}
+                  </div>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <span className="truncate max-w-[130px] sm:max-w-[160px]">
+                      {isAllTimeFinancialView
+                        ? (language === 'ku' ? 'هەموو خولەکان' : language === 'en' ? 'All Time' : 'کل تاریخچه')
+                        : selectedFinancialYear
+                        ? getFinancialYearDisplayTitle(selectedFinancialYear, language)
+                        : (language === 'ku' ? 'ساڵی چالاک' : language === 'en' ? 'Active Year' : 'سال جاری')}
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isViewingClosedYear
+                          ? 'bg-amber-500'
+                          : isAllTimeFinancialView
+                          ? 'bg-indigo-500'
+                          : 'bg-emerald-500'
+                      }`}
+                    />
+                  </div>
+                </div>
+                <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${isFyDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
-            )}
 
-            {/* دکمه سرچ معین (Shift+M) */}
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('karsync-open-subsidiary-search'))}
-              className="h-full px-2.5 sm:px-3 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:text-white hover:bg-emerald-500 dark:hover:bg-emerald-500 rounded-xl transition-all duration-200 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs bg-emerald-500/10 dark:bg-emerald-500/10 border border-emerald-500/20"
-              title={c.subsidiarySearchBtn}
-              aria-label={c.subsidiarySearchLabel}
-            >
-              <Search className="w-4.5 h-4.5 shrink-0" />
-              <span className="hidden sm:inline">{c.subsidiarySearchLabel}</span>
-            </button>
+              {isFyDropdownOpen && typeof document !== 'undefined' && createPortal(
+                <div
+                  ref={fyMenuRef}
+                  dir={direction}
+                  style={{
+                    top: `${fyMenuPos.top}px`,
+                    left: `${fyMenuPos.left}px`,
+                    width: `${fyMenuPos.width}px`
+                  }}
+                  className="fixed z-[90] rounded-[26px] p-2 ks-glass-shell space-y-1 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="px-3 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                    <span>{language === 'ku' ? 'هەڵبژاردنی ساڵی دارایی' : language === 'en' ? 'Select Fiscal Year' : 'انتخاب سال مالی حسابداری'}</span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md ks-glass-subpanel text-slate-700 dark:text-slate-200">{financialYears.length}</span>
+                  </div>
 
-            <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+                  <div className="max-h-60 overflow-y-auto space-y-1 custom-scrollbar">
+                    {financialYears.map((fy) => {
+                      const isSelected = !isAllTimeFinancialView && selectedFinancialYear?.id === fy.id;
+                      const isClosed = fy.status === 'closed';
+                      return (
+                        <button
+                          key={fy.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedFinancialYearId(fy.id);
+                            setIsFyDropdownOpen(false);
+                          }}
+                          className={`w-full px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-start transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-sky-500/20 text-sky-950 dark:text-sky-100 ring-1 ring-sky-500/40'
+                              : 'hover:bg-white/60 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                              <span className="truncate">{getFinancialYearDisplayTitle(fy, language)}</span>
+                              {isClosed ? (
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 flex items-center gap-0.5 shrink-0">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  {language === 'ku' ? 'داخراو' : language === 'en' ? 'Closed' : 'بسته‌شده'}
+                                </span>
+                              ) : fy.isDefault ? (
+                                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 shrink-0">
+                                  {language === 'ku' ? 'چالاک' : language === 'en' ? 'Active' : 'جاری'}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400 mt-0.5">
+                              {fy.startDisplay || fy.startDate} → {fy.endDisplay || fy.endDate}
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />}
+                        </button>
+                      );
+                    })}
 
-            {/* خروجی اکسل */}
-            <button
-              type="button"
-              onClick={handleExportLedgerExcel}
-              className="h-full aspect-square text-slate-500 hover:text-emerald-600 hover:bg-white/80 dark:text-slate-400 dark:hover:text-emerald-400 dark:hover:bg-slate-700/60 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer"
-              title={c.exportExcelBtn}
-            >
-              <FileSpreadsheet className="w-4.5 h-4.5 text-emerald-500 shrink-0" />
-            </button>
+                    {/* All Time Option */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFinancialYearId('all');
+                        setIsFyDropdownOpen(false);
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-start transition-all cursor-pointer ${
+                        isAllTimeFinancialView
+                          ? 'bg-indigo-500/20 text-indigo-950 dark:text-indigo-100 ring-1 ring-indigo-500/40'
+                          : 'hover:bg-white/60 dark:hover:bg-white/10 text-slate-800 dark:text-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 text-xs font-extrabold">
+                        <Layers className="w-4 h-4 text-indigo-500" />
+                        <span>
+                          {language === 'ku'
+                            ? 'هەموو خولەکان (کۆی مێژوو)'
+                            : language === 'en'
+                            ? 'All Time (Combined History)'
+                            : 'کل تاریخچه (همه دوره‌ها)'}
+                        </span>
+                      </div>
+                      {isAllTimeFinancialView && <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />}
+                    </button>
+                  </div>
 
-            {/* چاپ و پرینت */}
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="h-full aspect-square text-slate-500 hover:text-sky-600 hover:bg-white/80 dark:text-slate-400 dark:hover:text-sky-400 dark:hover:bg-slate-700/60 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer"
-              title={c.printPdfBtn}
-            >
-              <Printer className="w-4.5 h-4.5 shrink-0" />
-            </button>
+                  {canManageAccounting && (
+                    <div className="pt-1.5 mt-1 border-t border-slate-300/50 dark:border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFyDropdownOpen(false);
+                          setIsFinancialYearsModalOpen(true);
+                        }}
+                        className="w-full px-3 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+                      >
+                        <Settings2 className="w-4 h-4" />
+                        <span>
+                          {language === 'ku'
+                            ? 'بەڕێوەبردن و داخستنی ساڵە داراییەکان'
+                            : language === 'en'
+                            ? 'Manage & Close Fiscal Years'
+                            : 'مدیریت، تعریف و بستن سال‌های مالی'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>,
+                document.body
+              )}
+            </div>
+
+            {/* General Utilities Dock */}
+            <div className="h-[52px] sm:h-[56px] flex items-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/80 p-1.5 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 shadow-inner shrink-0 backdrop-blur-md">
+              {/* دکمه طرف‌حساب‌ها */}
+              {canManageAccounting && (
+                <button
+                  type="button"
+                  onClick={() => setIsCounterpartiesModalOpen(true)}
+                  className="h-full px-2.5 sm:px-3 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-white hover:bg-sky-500 dark:hover:bg-sky-500 rounded-xl transition-all duration-200 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs bg-sky-500/10 dark:bg-sky-500/10 border border-sky-500/20"
+                  title={c.counterpartiesBtn}
+                >
+                  <Briefcase className="w-4.5 h-4.5 shrink-0" />
+                  <span className="hidden sm:inline">{c.counterpartiesLabel}</span>
+                </button>
+              )}
+
+              {/* دکمه سرچ معین (Shift+M) */}
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('karsync-open-subsidiary-search'))}
+                className="h-full px-2.5 sm:px-3 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:text-white hover:bg-emerald-500 dark:hover:bg-emerald-500 rounded-xl transition-all duration-200 active:scale-95 flex items-center gap-1.5 cursor-pointer shadow-xs bg-emerald-500/10 dark:bg-emerald-500/10 border border-emerald-500/20"
+                title={c.subsidiarySearchBtn}
+                aria-label={c.subsidiarySearchLabel}
+              >
+                <Search className="w-4.5 h-4.5 shrink-0" />
+                <span className="hidden sm:inline">{c.subsidiarySearchLabel}</span>
+              </button>
+
+              <div className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5" />
+
+              {/* خروجی اکسل */}
+              <button
+                type="button"
+                onClick={handleExportLedgerExcel}
+                className="h-full aspect-square text-slate-500 hover:text-emerald-600 hover:bg-white/80 dark:text-slate-400 dark:hover:text-emerald-400 dark:hover:bg-slate-700/60 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer"
+                title={c.exportExcelBtn}
+              >
+                <FileSpreadsheet className="w-4.5 h-4.5 text-emerald-500 shrink-0" />
+              </button>
+
+              {/* چاپ و پرینت */}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-full aspect-square text-slate-500 hover:text-sky-600 hover:bg-white/80 dark:text-slate-400 dark:hover:text-sky-400 dark:hover:bg-slate-700/60 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer"
+                title={c.printPdfBtn}
+              >
+                <Printer className="w-4.5 h-4.5 shrink-0" />
+              </button>
+            </div>
           </div>
 
         </div>
@@ -1512,6 +1738,101 @@ export function FinancialsView() {
       </div>
 
       {/* ======================================================== */}
+      {/* 2.3 READ-ONLY ARCHIVE BANNER (حالت آرشیو سال مالی بسته)   */}
+      {/* ======================================================== */}
+      {isViewingClosedYear && selectedFinancialYear && (
+        <div className="bg-gradient-to-r from-amber-500/15 via-slate-900/5 to-amber-500/10 dark:from-amber-950/60 dark:via-slate-900/70 dark:to-amber-950/50 border border-amber-400/70 dark:border-amber-700/70 rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-in slide-in-from-top duration-200 no-print">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-sm font-black text-amber-950 dark:text-amber-200">
+                  {language === 'ku'
+                    ? `دۆخی ئەرشیف (تەنها خوێندنەوە) — ${getFinancialYearDisplayTitle(selectedFinancialYear, language)}`
+                    : language === 'en'
+                    ? `Read-Only Archive Mode — ${getFinancialYearDisplayTitle(selectedFinancialYear, language)}`
+                    : `حالت آرشیو (فقط خواندنی) — ${getFinancialYearDisplayTitle(selectedFinancialYear, language)}`}
+                </h4>
+                {selectedFinancialYear.closingVoucherNo && (
+                  <span className="px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                    {selectedFinancialYear.closingVoucherNo}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-amber-900/80 dark:text-amber-300/80 mt-0.5">
+                {language === 'ku'
+                  ? `ئەم ساڵە داراییە داخراوە (${selectedFinancialYear.startDisplay} تا ${selectedFinancialYear.endDisplay}) و تۆمارکردن یان دەستکاریکردنی بەڵگە تێیدا قفڵ کراوە.`
+                  : language === 'en'
+                  ? `This fiscal year is closed (${selectedFinancialYear.startDisplay} to ${selectedFinancialYear.endDisplay}). Creating, editing, or deleting entries in this range is locked.`
+                  : `این سال مالی بسته شده است (${selectedFinancialYear.startDisplay} تا ${selectedFinancialYear.endDisplay}) و هرگونه ثبت، ویرایش یا حذف سند در این بازه قفل می‌باشد.`}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+            {activeDefaultFinancialYear && activeDefaultFinancialYear.id !== selectedFinancialYear.id && (
+              <button
+                type="button"
+                onClick={() => setSelectedFinancialYearId(activeDefaultFinancialYear.id)}
+                className="px-4 py-2 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 font-extrabold text-xs shadow-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {language === 'ku'
+                    ? 'گەڕانەوە بۆ ساڵی چالاک'
+                    : language === 'en'
+                    ? 'Return to Active Year'
+                    : 'بازگشت به سال مالی جاری'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* 2.4 OPENING BALANCE NEEDS RECALC BANNER                  */}
+      {/* ======================================================== */}
+      {selectedFinancialYear?.openingSnapshot?.needsRecalc && canManageAccounting && (
+        <div className="bg-sky-50/90 dark:bg-sky-950/40 border border-sky-300/80 dark:border-sky-800 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs no-print">
+          <div className="flex items-center gap-3 text-xs font-bold text-sky-900 dark:text-sky-200">
+            <AlertCircle className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />
+            <span>
+              {language === 'ku'
+                ? 'ساڵی دارایی پێشوو دووبارە کراوەتەوە؛ تکایە باڵانسی سەرەتایی ئەم خولە نوێ بکەرەوە.'
+                : language === 'en'
+                ? 'The preceding fiscal year was reopened; refresh opening balances to keep carry-over totals synchronized.'
+                : 'سال مالی قبلی پس از بستن بازگشایی شده است؛ جهت دقت کامل تراز، مانده افتتاحیه این دوره را همگام‌سازی مجدد کنید.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={isRecalculatingOpening}
+            onClick={async () => {
+              setIsRecalculatingOpening(true);
+              try {
+                await recalculateOpeningSnapshot(selectedFinancialYear.id);
+              } finally {
+                setIsRecalculatingOpening(false);
+              }
+            }}
+            className="px-4 py-2 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 self-start sm:self-center disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isRecalculatingOpening ? 'animate-spin' : ''}`} />
+            <span>
+              {language === 'ku'
+                ? 'نوێکردنەوەی باڵانسی سەرەتایی'
+                : language === 'en'
+                ? 'Refresh Opening Balances'
+                : 'به‌روزرسانی مانده افتتاحیه'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* ======================================================== */}
       {/* 2.5 PENDING APPROVALS BANNER (اسناد موقت در انتظار تایید) */}
       {/* ======================================================== */}
       {ledgerStats?.draft > 0 && activeSection !== 'ledger' && (
@@ -1634,29 +1955,31 @@ export function FinancialsView() {
           })}
         </div>
 
-        {/* Right side helper dock: Custom Range, New Account */}
+        {/* Right side helper dock: Custom Range (shown on non-analytics tabs where inline period switcher isn't rendered), New Account */}
         <div className="flex items-center gap-2 flex-wrap">
           
           {/* Custom Date Range Filter */}
-          <button
-            type="button"
-            onClick={() => {
-              setTempFromDate(fromDate);
-              setTempToDate(toDate);
-              setIsDateRangeModalOpen(true);
-            }}
-            className={`h-[52px] sm:h-[56px] px-3.5 rounded-2xl border transition-all duration-200 flex items-center gap-2 text-xs font-bold cursor-pointer active:scale-95 ${
-              filterMode === 'custom'
-                ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/25'
-                : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-            title={c.customDateRange}
-          >
-            <CalendarRange className="w-4 h-4" />
-            <span className="hidden sm:inline">
-              {filterMode === 'custom' ? `${fromDate} - ${toDate}` : c.dateRange}
-            </span>
-          </button>
+          {activeSection !== 'analytics' && (
+            <button
+              type="button"
+              onClick={() => {
+                setTempFromDate(fromDate);
+                setTempToDate(toDate);
+                setIsDateRangeModalOpen(true);
+              }}
+              className={`h-[52px] sm:h-[56px] px-3.5 rounded-2xl border transition-all duration-200 flex items-center gap-2 text-xs font-bold cursor-pointer active:scale-95 ${
+                filterMode === 'custom'
+                  ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/25'
+                  : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+              title={c.customDateRange}
+            >
+              <CalendarRange className="w-4 h-4" />
+              <span className="hidden sm:inline">
+                {filterMode === 'custom' ? `${fromDate} - ${toDate}` : c.dateRange}
+              </span>
+            </button>
+          )}
 
           {/* New Account Button (Accessible in Accounts section or always) */}
           {canManageAccounting && (
@@ -1959,7 +2282,7 @@ export function FinancialsView() {
 
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-end">
-                        <span className="text-[9px] text-slate-400 block font-bold">{c.dueBalance}</span>
+                        <span className="text-[10px] text-slate-400 block font-bold">{c.dueBalance}</span>
                         <span className={`font-mono font-black text-xs sm:text-sm block ${wf.netBalanceDue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                           {formatCurrency(wf.netBalanceDue, currency, language)}
                         </span>
@@ -2148,7 +2471,7 @@ export function FinancialsView() {
       {/* Counterparties Modal */}
       {isCounterpartiesModalOpen && (
         <div 
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsCounterpartiesModalOpen(false);
           }}
@@ -2294,7 +2617,7 @@ export function FinancialsView() {
       {/* Date Range Selection Modal */}
       {isDateRangeModalOpen && (
         <div 
-          className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsDateRangeModalOpen(false);
           }}
@@ -2445,6 +2768,14 @@ export function FinancialsView() {
           <div className="border-t border-gray-400 pt-2 font-bold">{c.employerSign}</div>
         </div>
       </div>
+
+      {/* Fiscal Years Management & Closing Wizard Modal */}
+      {isFinancialYearsModalOpen && (
+        <FinancialYearsModal
+          isOpen={isFinancialYearsModalOpen}
+          onClose={() => setIsFinancialYearsModalOpen(false)}
+        />
+      )}
 
     </div>
   );

@@ -192,7 +192,7 @@ export function AccountBalanceTiles({
                           </span>
                         )}
                         {account.isGlobal ? (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/20" title={txt.companyBalanceBadge}>
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/20" title={txt.companyBalanceBadge}>
                             <Globe className="w-2.5 h-2.5" />
                             <span>{txt.scopeGlobalBadge}</span>
                           </span>
@@ -226,7 +226,7 @@ export function AccountBalanceTiles({
                       <span>{balanceData.isMasked ? txt.maskedBalanceTitle : txt.currentBalance}</span>
                     </span>
                     {balanceData.isMasked && (
-                      <span className="text-[8px] text-amber-600/80 dark:text-amber-400/80 truncate max-w-[120px]">
+                      <span className="text-[10px] text-amber-600/80 dark:text-amber-400/80 truncate max-w-[120px]">
                         {txt.maskedNotice}
                       </span>
                     )}

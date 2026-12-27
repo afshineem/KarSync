@@ -20,7 +20,7 @@ export function WorkerFinancialProfileModal({ worker, logs, payments, currency, 
 
   return (
     <div 
-      className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-0 sm:p-4 print:p-0"
+      className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-0 sm:p-4 print:p-0"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

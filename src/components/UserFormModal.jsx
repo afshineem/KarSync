@@ -269,7 +269,7 @@ export default function UserFormModal({ isOpen, onClose, onSave, initialData = n
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" dir={direction}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" dir={direction}>
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-lg overflow-hidden max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">

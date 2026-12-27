@@ -733,7 +733,7 @@ export function SuperAdminPortal() {
 
       {/* Workspace Users Modal */}
       {inspectWorkspace && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
           <div className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-white/60 dark:border-slate-800 space-y-4">
             
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">

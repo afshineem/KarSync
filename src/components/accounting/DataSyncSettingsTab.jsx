@@ -1169,7 +1169,7 @@ export default function DataSyncSettingsTab({
 
       {/* CONFIRMATION RESTORE MODAL (Apple Liquid Glass) */}
       {confirmModalSnap && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-200" dir={direction}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200" dir={direction}>
           <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-white/60 dark:border-slate-800 shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-start gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center flex-shrink-0 border border-sky-500/20">
@@ -1278,7 +1278,7 @@ export default function DataSyncSettingsTab({
 
       {/* CLIENT ID CONFIG MODAL */}
       {isClientIdModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-200" dir={direction}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 animate-in fade-in duration-200" dir={direction}>
           <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-white/60 dark:border-slate-800 shadow-2xl p-6 space-y-5 animate-in zoom-in-95 duration-200">
             <div className="flex items-start gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-shrink-0 border border-blue-500/20">

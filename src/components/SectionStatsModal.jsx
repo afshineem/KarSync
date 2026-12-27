@@ -352,7 +352,7 @@ export function SectionStatsModal({ section, isOpen, onClose, onSwitchProject })
 
   return (
     <div 
-      className="fixed inset-0 bg-slate-950/75 backdrop-blur-md z-50 flex no-print animate-in fade-in duration-200 flex items-center justify-center p-0 sm:p-4 print:p-0"
+      className="fixed inset-0 bg-slate-950/75 z-50 flex no-print animate-in fade-in duration-200 flex items-center justify-center p-0 sm:p-4 print:p-0"
       onClick={onClose}
     >
       <div 

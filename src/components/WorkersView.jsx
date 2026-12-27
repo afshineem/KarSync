@@ -1057,7 +1057,7 @@ export function WorkersView() {
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                 }`} dir="ltr">
                   {formatCurrency(Math.abs(fin.netBalanceDue), currency, language)}
-                  <span className="text-[9px] ms-1 font-normal font-sans">
+                  <span className="text-[10px] ms-1 font-normal font-sans">
                     {fin.netBalanceDue > 0 ? txt.statusCreditor : fin.netBalanceDue < 0 ? txt.statusDebtor : txt.statusSettled}
                   </span>
                 </span>
@@ -1109,7 +1109,7 @@ export function WorkersView() {
               </h4>
               <span className={`w-2 h-2 rounded-full shrink-0 ${worker.isActive !== 0 ? 'bg-emerald-500' : 'bg-rose-500'}`} />
               {worker.isGlobal && (
-                <span className="text-[9px] px-1.5 py-0.2 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 font-bold flex items-center gap-0.5">
+                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 font-bold flex items-center gap-0.5">
                   <Globe className="w-2.5 h-2.5" />
                   <span>{language === 'ku' ? 'هەمیشەیی' : language === 'en' ? 'Global' : 'ثابت'}</span>
                 </span>
@@ -1123,7 +1123,7 @@ export function WorkersView() {
 
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           <div className="text-end hidden sm:block">
-            <span className="text-[9px] text-slate-400 block">
+            <span className="text-[10px] text-slate-400 block">
               {worker.wageType === 'monthly' ? txt.monthlyShort : txt.dailyShort}
             </span>
             <span className="text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300" dir="ltr">
@@ -1136,7 +1136,7 @@ export function WorkersView() {
           </div>
 
           <div className="text-end">
-            <span className="text-[9px] text-slate-400 block">{txt.balanceShort}</span>
+            <span className="text-[10px] text-slate-400 block">{txt.balanceShort}</span>
             {fin ? (
               <span className={`text-xs font-mono font-black ${
                 fin.netBalanceDue > 0 ? 'text-emerald-600 dark:text-emerald-400' : fin.netBalanceDue < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'

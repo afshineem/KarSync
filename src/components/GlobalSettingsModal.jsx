@@ -74,6 +74,7 @@ import DataSyncSettingsTab from './accounting/DataSyncSettingsTab';
 import UsersSettingsTab from "./UsersSettingsTab";
 import NotificationsSettingsTab from './NotificationsSettingsTab';
 import { useAccounting } from '../hooks/useAccounting';
+import { LiquidGlassModal } from './ui/LiquidGlassModal';
 
 export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'general' }) {
   const { 
@@ -905,141 +906,184 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div
-      dir={direction}
-      className="fixed inset-0 z-50 w-screen h-[100dvh] max-h-[100dvh] bg-white dark:bg-slate-900 flex flex-col overflow-hidden animate-in fade-in duration-200"
-    >
-      {/* Top Header Bar */}
-      <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/70 backdrop-blur-xl flex-shrink-0">
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          {/* Mobile Hamburger Toggle Button */}
-          <button
-            type="button"
-            onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-            className="sm:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-            aria-label="Toggle menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-sky-500/20 flex-shrink-0">
-            <Settings className="w-4 h-4 sm:w-5 sm:h-5 animate-spin-slow" />
-          </div>
-          <div>
-            <h2 className="text-sm sm:text-base md:text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <span>{language === 'fa' ? 'تنظیمات' : language === 'ku' ? 'ڕێکخستنەکان' : 'Settings'}</span>
-              <span className="hidden md:inline-flex text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 font-bold border border-sky-200/60 dark:border-sky-800/60">
-                KarSync v1.0.0
-              </span>
-              {/* On mobile: display active tab title */}
-              <span className="sm:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
-                {tabs.find((t) => t.id === activeTab)?.label}
-              </span>
-            </h2>
-            <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
-              {language === 'fa' ? 'مدیریت یکپارچه ظاهر، پروژه‌ها، سرفصل‌ها و همگام‌سازی ابری' : language === 'ku' ? 'بەڕێوەبردنی گشتی پڕۆژە، ڕووکار و بنکەدراوە' : 'Unified management of UI, projects, categories and cloud sync'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onClose}
-            className="p-2 sm:p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors"
-            title={language === 'fa' ? 'بستن (Esc)' : language === 'ku' ? 'داخستن (Esc)' : 'Close (Esc)'}
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+  const settingsFooter = (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="text-xs text-slate-600 dark:text-slate-300 font-medium hidden sm:inline truncate">
+          {language === 'fa'
+            ? 'تنظیمات فعال: ' + (tabs.find((t) => t.id === activeTab)?.label || '')
+            : language === 'ku'
+            ? 'ڕێکخستنەکان: ' + (tabs.find((t) => t.id === activeTab)?.label || '')
+            : 'Active Settings: ' + (tabs.find((t) => t.id === activeTab)?.label || '')}
+        </span>
+        {generalSaveSuccess && (
+          <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 animate-in fade-in">
+            <Check className="w-4 h-4" />
+            <span>{language === 'fa' ? 'ذخیره شد' : language === 'ku' ? 'پاشەکەوتکرا' : 'Saved'}</span>
+          </span>
+        )}
       </div>
 
-      {/* Mobile Sliding Sidebar Drawer */}
-      {isMobileSidebarOpen && (
-        <div className="sm:hidden fixed inset-0 z-50 flex">
-          {/* Backdrop */}
-          <div 
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-            onClick={() => setIsMobileSidebarOpen(false)}
-          />
-          
-          {/* Drawer */}
-          <div className={`relative w-72 max-w-[80vw] h-full bg-white dark:bg-slate-900 border-e border-slate-200 dark:border-slate-800 shadow-2xl p-4 flex flex-col z-10 animate-in ${isRtl ? 'slide-in-from-right' : 'slide-in-from-left'} duration-200`}>
-            <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-200 dark:border-slate-800">
-              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                {language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsMobileSidebarOpen(false)}
-                className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      <button
+        type="button"
+        onClick={onClose}
+        className="px-5 py-2 rounded-2xl text-xs font-bold bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white flex items-center gap-1.5 shadow-lg shadow-sky-500/30 transition-all cursor-pointer active:scale-95 shrink-0"
+      >
+        <Check className="w-4 h-4" />
+        <span>{language === 'fa' ? 'بستن' : language === 'ku' ? 'داخستن' : 'Close'}</span>
+      </button>
+    </div>
+  );
 
-            <div className="flex-1 overflow-y-auto space-y-1">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      setIsMobileSidebarOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-xs font-bold transition-all text-start ${
-                      isActive
-                        ? 'bg-sky-500 text-white shadow-md shadow-sky-500/25'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <Icon className="w-5 h-5" />
-                      <span>{tab.label}</span>
-                    </div>
-                    {isRtl ? <ChevronLeft className="w-4 h-4 opacity-60" /> : <ChevronRight className="w-4 h-4 opacity-60" />}
-                  </button>
-                );
-              })}
-            </div>
+  const settingsShellRef = useRef(null);
+  const mobileDrawerRef = useRef(null);
+  const mobileActiveTabRef = useRef(null);
+  const [drawerBounds, setDrawerBounds] = useState(null);
+
+  // Close mobile drawer on Escape, sync bounds to modal shell, & scroll active tab into view
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+
+    const updateBounds = () => {
+      const shell = settingsShellRef.current;
+      if (!shell) return;
+      const rect = shell.getBoundingClientRect();
+      const cs = window.getComputedStyle(shell);
+      if (rect.width === 0 || rect.height === 0) return;
+      setDrawerBounds({
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        borderRadius: cs.borderRadius || '28px'
+      });
+    };
+
+    updateBounds();
+
+    let ro;
+    if (typeof ResizeObserver !== 'undefined' && settingsShellRef.current) {
+      ro = new ResizeObserver(updateBounds);
+      ro.observe(settingsShellRef.current);
+    }
+
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, true);
+    window.addEventListener('resize', updateBounds);
+    const timer = window.setTimeout(() => {
+      mobileActiveTabRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 60);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('keydown', handleEsc, true);
+      window.removeEventListener('resize', updateBounds);
+      window.clearTimeout(timer);
+    };
+  }, [isMobileSidebarOpen]);
+
+  // Shared tab renderer so Mobile Drawer and Desktop Sidebar have 100% identical Liquid Glass appearance
+  const renderSidebarTab = (tab, isMobile = false) => {
+    const Icon = tab.icon;
+    const isActive = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        ref={isMobile && isActive ? mobileActiveTabRef : undefined}
+        type="button"
+        onClick={() => {
+          setActiveTab(tab.id);
+          if (isMobile) setIsMobileSidebarOpen(false);
+        }}
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all text-start cursor-pointer ${
+          isActive
+            ? 'bg-white/90 dark:bg-slate-800/90 text-sky-600 dark:text-sky-400 shadow-sm border border-white/90 dark:border-white/15'
+            : 'text-slate-700 dark:text-slate-300 border border-transparent hover:bg-white/60 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              isActive
+                ? 'bg-sky-500/15 text-sky-600 dark:bg-sky-400/20 dark:text-sky-400 ks-nav-icon-glow'
+                : 'bg-slate-200/55 dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
           </div>
+          <span className="truncate">{tab.label}</span>
         </div>
-      )}
+        {isRtl ? (
+          <ChevronLeft
+            className={`w-4 h-4 shrink-0 transition-transform ${
+              isActive ? 'text-sky-500 dark:text-sky-400' : 'opacity-40'
+            }`}
+          />
+        ) : (
+          <ChevronRight
+            className={`w-4 h-4 shrink-0 transition-transform ${
+              isActive ? 'text-sky-500 dark:text-sky-400' : 'opacity-40'
+            }`}
+          />
+        )}
+      </button>
+    );
+  };
 
+  const mobileMenuTrigger = (
+    <button
+      type="button"
+      onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
+      className="sm:hidden p-2 rounded-xl ks-glass-subpanel text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-white/15 transition-colors cursor-pointer"
+      aria-label="Toggle menu"
+    >
+      <Menu className="w-5 h-5" />
+    </button>
+  );
+
+  return (
+    <>
+      <LiquidGlassModal
+        isOpen={isOpen}
+        onClose={onClose}
+        shellRef={settingsShellRef}
+        dir={direction}
+        size="xl"
+        accent="sky"
+        zIndexClass="z-[95]"
+        icon={Settings}
+        title={language === 'fa' ? 'تنظیمات' : language === 'ku' ? 'ڕێکخستنەکان' : 'Settings'}
+        badge={
+          <div className="flex items-center gap-1.5">
+            <span className="hidden md:inline-flex text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 font-bold border border-sky-400/30">
+              KarSync v1.0.0
+            </span>
+            <span className="sm:hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-400/30 truncate max-w-[130px]">
+              {tabs.find((t) => t.id === activeTab)?.label}
+            </span>
+          </div>
+        }
+        subtitle={language === 'fa' ? 'مدیریت یکپارچه ظاهر، پروژه‌ها، سرفصل‌ها و همگام‌سازی ابری' : language === 'ku' ? 'بەڕێوەبردنی گشتی پڕۆژە، ڕووکار و بنکەدراوە' : 'Unified management of UI, projects, categories and cloud sync'}
+        headerExtra={mobileMenuTrigger}
+        footer={settingsFooter}
+        closeLabel={language === 'fa' ? 'بستن (Esc)' : language === 'ku' ? 'داخستن (Esc)' : 'Close (Esc)'}
+        closeOnEscape={!is2FAModalOpen && !isMobileSidebarOpen}
+        shellClassName="h-[92dvh] sm:h-[90dvh]"
+        bodyClassName="relative flex overflow-hidden p-0"
+      >
         {/* Modal Body: Master-Detail Layout */}
-        <div className="flex-1 flex overflow-hidden">
-          {/* Desktop Sidebar Tabs */}
-          <aside className="hidden sm:flex flex-col w-64 border-e border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 p-3 space-y-1 overflow-y-auto flex-shrink-0">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-xs font-bold transition-all text-start ${
-                    isActive
-                      ? 'bg-white dark:bg-slate-800 text-sky-600 dark:text-sky-400 shadow-sm border border-slate-200/80 dark:border-slate-700/80 translate-x-1 rtl:-translate-x-1'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${isActive ? 'bg-sky-500/10 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <span>{tab.label}</span>
-                  </div>
-                  {isRtl ? <ChevronLeft className={`w-4 h-4 transition-transform ${isActive ? 'text-sky-500' : 'opacity-40'}`} /> : <ChevronRight className={`w-4 h-4 transition-transform ${isActive ? 'text-sky-500' : 'opacity-40'}`} />}
-                </button>
-              );
-            })}
+        <div className="flex-1 flex min-h-0 overflow-hidden w-full">
+          {/* Desktop Translucent Glass Sidebar Tabs */}
+          <aside className="hidden sm:flex flex-col w-64 border-e border-white/50 dark:border-white/10 bg-white/30 dark:bg-slate-950/35 p-3 space-y-1 overflow-y-auto flex-shrink-0">
+            {tabs.map((tab) => renderSidebarTab(tab, false))}
           </aside>
 
-          {/* Main Content Area */}
-          <main className="flex-1 p-4 sm:p-6 overflow-y-auto bg-white dark:bg-slate-900">
+          {/* Main Content Area (Transparent over Liquid Glass Shell) */}
+          <main className="flex-1 p-4 sm:p-6 overflow-y-auto bg-transparent">
             
             {/* ---------------------------------------------------- */}
             {/* TAB 1: GENERAL & THEME */}
@@ -1068,9 +1112,12 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-ping" />
                         <span className="font-bold text-sky-600 dark:text-sky-400">
-                          {timeZone === 'Asia/Tehran' ? (language === 'fa' ? 'تهران' : language === 'ku' ? 'تاران' : 'Tehran') :
+                          {timeZone === 'auto' ? (language === 'fa' ? 'منطقه زمانی خودکار سیستم' : language === 'ku' ? 'کاتی خۆکاری سیستەم' : 'Auto (System Time)') :
+                           timeZone === 'Asia/Tehran' ? (language === 'fa' ? 'تهران' : language === 'ku' ? 'تاران' : 'Tehran') :
                            timeZone === 'Asia/Baghdad' ? (language === 'fa' ? 'بغداد' : language === 'ku' ? 'بەغدا' : 'Baghdad') :
                            timeZone === 'Asia/Erbil' ? (language === 'fa' ? 'اربیل / هه‌ولێر' : language === 'ku' ? 'هەولێر' : 'Erbil') :
+                           timeZone === 'Asia/Dubai' ? (language === 'fa' ? 'دبی' : language === 'ku' ? 'دوبەی' : 'Dubai') :
+                           timeZone === 'Asia/Istanbul' ? (language === 'fa' ? 'استانبول' : language === 'ku' ? 'ئیستەنبوڵ' : 'Istanbul') :
                            timeZone}
                         </span>
                       </div>
@@ -1245,30 +1292,36 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
                         <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
                           {language === 'fa' ? 'منطقه زمانی شهر و کارگاه:' : language === 'ku' ? 'ناوچەی کاتی:' : 'Time Zone:'}
                         </label>
-                        <select
-                          value={timeZone}
-                          onChange={(e) => updateAppTimeZone(e.target.value)}
-                          className="w-full px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-hidden focus:ring-2 focus:ring-sky-500 transition-all cursor-pointer"
-                        >
-                          <option value="Asia/Tehran">
-                            {language === 'fa' ? 'تهران (ایران - ۳:۳۰+)' : language === 'ku' ? 'تاران (ئێران)' : 'Tehran (UTC+3:30)'}
-                          </option>
-                          <option value="Asia/Baghdad">
-                            {language === 'fa' ? 'بغداد (عراق - ۳:۰۰+)' : language === 'ku' ? 'بەغدا (عێراق)' : 'Baghdad (UTC+3:00)'}
-                          </option>
-                          <option value="Asia/Erbil">
-                            {language === 'fa' ? 'اربیل / هه‌ولێر (اقلیم کردستان - ۳:۰۰+)' : language === 'ku' ? 'هەولێر (کوردستان)' : 'Erbil (UTC+3:00)'}
-                          </option>
-                          <option value="Asia/Dubai">
-                            {language === 'fa' ? 'دبی (امارات - ۴:۰۰+)' : language === 'ku' ? 'دوبەی (ئیمارات)' : 'Dubai (UTC+4:00)'}
-                          </option>
-                          <option value="Asia/Istanbul">
-                            {language === 'fa' ? 'استانبول (ترکیه - ۳:۰۰+)' : language === 'ku' ? 'ئیستەنبوڵ (تورکیا)' : 'Istanbul (UTC+3:00)'}
-                          </option>
-                          <option value="UTC">
-                            {language === 'fa' ? 'ساعت هماهنگ جهانی (UTC)' : language === 'ku' ? 'کاتی گەردوونی (UTC)' : 'UTC (Coordinated Universal Time)'}
-                          </option>
-                        </select>
+                        <div className="relative">
+                          <select
+                            value={timeZone}
+                            onChange={(e) => updateAppTimeZone(e.target.value)}
+                            className="w-full appearance-none ps-3.5 pe-9 py-2.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all cursor-pointer"
+                          >
+                            <option value="auto">
+                              {language === 'fa' ? 'خودکار (منطقه زمانی سیستم)' : language === 'ku' ? 'خۆکار (کاتی سیستەم)' : 'Auto (System Time Zone)'}
+                            </option>
+                            <option value="Asia/Tehran">
+                              {language === 'fa' ? 'تهران (ایران - ۳:۳۰+)' : language === 'ku' ? 'تاران (ئێران)' : 'Tehran (UTC+3:30)'}
+                            </option>
+                            <option value="Asia/Baghdad">
+                              {language === 'fa' ? 'بغداد (عراق - ۳:۰۰+)' : language === 'ku' ? 'بەغدا (عێراق)' : 'Baghdad (UTC+3:00)'}
+                            </option>
+                            <option value="Asia/Erbil">
+                              {language === 'fa' ? 'اربیل / هه‌ولێر (اقلیم کردستان - ۳:۰۰+)' : language === 'ku' ? 'هەولێر (کوردستان)' : 'Erbil (UTC+3:00)'}
+                            </option>
+                            <option value="Asia/Dubai">
+                              {language === 'fa' ? 'دبی (امارات - ۴:۰۰+)' : language === 'ku' ? 'دوبەی (ئیمارات)' : 'Dubai (UTC+4:00)'}
+                            </option>
+                            <option value="Asia/Istanbul">
+                              {language === 'fa' ? 'استانبول (ترکیه - ۳:۰۰+)' : language === 'ku' ? 'ئیستەنبوڵ (تورکیا)' : 'Istanbul (UTC+3:00)'}
+                            </option>
+                            <option value="UTC">
+                              {language === 'fa' ? 'ساعت هماهنگ جهانی (UTC)' : language === 'ku' ? 'کاتی گەردوونی (UTC)' : 'UTC (Coordinated Universal Time)'}
+                            </option>
+                          </select>
+                          <ChevronDown className="w-4 h-4 text-slate-400 pointer-events-none absolute top-1/2 -translate-y-1/2 end-3" />
+                        </div>
                       </div>
                     </div>
 
@@ -1498,7 +1551,7 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
                     </div>
 
                     {/* Grouped/Tabbed Buttons [APP_THEME_BUTTON] */}
-                    <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 shadow-xs">
                       {/* Sub-tab 1: Details */}
                       <button
                         type="button"
@@ -2710,43 +2763,77 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
 
           </main>
         </div>
+      </LiquidGlassModal>
 
-        {/* Global Modal Footer Bar (Save / Cancel / Close) */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-xl flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:inline">
-              {language === 'fa' 
-                ? 'تنظیمات فعال: ' + (tabs.find((t) => t.id === activeTab)?.label || '')
-                : language === 'ku'
-                ? 'ڕێکخستنەکان: ' + (tabs.find((t) => t.id === activeTab)?.label || '')
-                : 'Active Settings: ' + (tabs.find((t) => t.id === activeTab)?.label || '')}
-            </span>
-            {generalSaveSuccess && (
-              <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 animate-in fade-in">
-                <Check className="w-4 h-4" />
-                <span>{language === 'fa' ? 'ذخیره شد' : language === 'ku' ? 'پاشەکەوتکرا' : 'Saved'}</span>
-              </span>
-            )}
+      {/* Mobile Sliding Sidebar Drawer (Portaled to document.body to bypass parent Backdrop Root, clipped precisely to modal shell bounds) */}
+      {isOpen && isMobileSidebarOpen && drawerBounds && createPortal(
+        <div
+          className="sm:hidden fixed z-[115] flex overflow-hidden"
+          style={{
+            top: `${drawerBounds.top}px`,
+            left: `${drawerBounds.left}px`,
+            width: `${drawerBounds.width}px`,
+            height: `${drawerBounds.height}px`,
+            borderRadius: drawerBounds.borderRadius
+          }}
+          dir={direction}
+          role="dialog"
+          aria-modal="true"
+          aria-label={language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
+        >
+          {/* Soft click-outside backdrop clipped inside modal container */}
+          <div
+            className="absolute inset-0 bg-slate-900/35 dark:bg-slate-950/55 animate-in fade-in duration-150"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+
+          {/* True Frosted Liquid Glass Drawer Sheet */}
+          <div
+            ref={mobileDrawerRef}
+            className={`relative w-[280px] max-w-[84%] h-full ks-glass-drawer border-e flex flex-col z-10 overflow-hidden animate-in ${
+              isRtl ? 'slide-in-from-right' : 'slide-in-from-left'
+            } duration-200`}
+          >
+            {/* Drawer Header */}
+            <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 border-b border-slate-200/70 dark:border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:bg-sky-400/20 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Settings className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-black text-slate-900 dark:text-white truncate">
+                  {language === 'fa' ? 'بخش‌های تنظیمات' : language === 'ku' ? 'بەشەکانی ڕێکخستن' : 'Settings Categories'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(false)}
+                className="ks-glass-close-btn w-8 h-8"
+                aria-label={language === 'fa' ? 'بستن' : language === 'ku' ? 'داخستن' : 'Close'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Unified Tab List (pe-3 prevents scrollbar overlapping chevrons) */}
+            <div className="flex-1 overflow-y-auto px-3 pe-3.5 py-3 space-y-1">
+              {tabs.map((tab) => renderSidebarTab(tab, true))}
+            </div>
+
+            {/* Subtle Footer Version Line */}
+            <div className="px-4 py-3 border-t border-slate-200/60 dark:border-white/10 text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center justify-between shrink-0">
+              <span>KarSync</span>
+              <span>v1.0.0</span>
+            </div>
           </div>
+        </div>,
+        document.body
+      )}
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white flex items-center gap-1.5 shadow-md shadow-sky-600/20 transition-all"
-            >
-              <Check className="w-4 h-4" />
-              <span>{language === 'fa' ? 'بستن' : language === 'ku' ? 'داخستن' : 'Close'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* 2FA Security Modal */}
-        <TwoFactorModal
-          isOpen={is2FAModalOpen}
-          onClose={() => setIs2FAModalOpen(false)}
-        />
-      </div>,
-      document.body
-    );
-  }
+      {/* 2FA Security Modal */}
+      <TwoFactorModal
+        isOpen={is2FAModalOpen}
+        onClose={() => setIs2FAModalOpen(false)}
+      />
+    </>
+  );
+}

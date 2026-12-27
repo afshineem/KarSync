@@ -1353,7 +1353,7 @@ export default function ExpenseAnalyticsModal({ isOpen = true, onClose }) {
       {previewReceiptUrl && (
         <div 
           onClick={() => setPreviewReceiptUrl(null)}
-          className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-[120] bg-slate-950/80 flex items-center justify-center p-4 animate-in fade-in"
         >
           <div className="relative max-w-3xl max-h-[85vh] bg-white dark:bg-slate-900 rounded-3xl p-2 shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
             <button

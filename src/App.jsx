@@ -1,5 +1,5 @@
 import { runEmergencyCleanup } from "./db/migration_fix.js";
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useTransition, lazy, Suspense } from 'react';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import { AuthProvider, useAuth, RBACProvider, usePermissions } from './context/AuthContext';
 import { ProjectProvider, useProject } from './context/ProjectContext';
@@ -14,24 +14,58 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { autoBackfillAllVouchers } from './services/voucherNumberService';
 import { NotificationProvider } from './context/NotificationContext';
 import { ToastContainer } from './components/ToastContainer';
+import { LockScreenModal } from './components/LockScreenModal';
 import { isSuperAdminRoute } from './services/superAdminService';
 import { ShieldAlert, ExternalLink } from 'lucide-react';
 
 const lazyNamed = (importer, exportName) =>
   lazy(() => importer().then((m) => ({ default: m[exportName] })));
 
+// Reusable dynamic import loaders for primary views (shared between React.lazy and background prefetcher)
+const loadDashboardView = () => import('./components/DashboardView');
+const loadCounterpartiesView = () => import('./components/CounterpartiesView');
+const loadCalendarReportsView = () => import('./components/CalendarReportsView');
+const loadExpensesView = () => import('./components/ExpensesView');
+const loadFinanceAndAccountingView = () => import('./components/FinanceAndAccountingView');
+const loadOperationsView = () => import('./components/OperationsView');
+const loadPremiumUpgradeLockScreen = () => import('./components/common/PremiumUpgradeLockScreen');
+
+const prefetchedLoaders = new WeakSet();
+const prefetchLoader = (loader) => {
+  if (!loader || prefetchedLoaders.has(loader)) return Promise.resolve();
+  prefetchedLoaders.add(loader);
+  return Promise.resolve()
+    .then(loader)
+    .catch(() => {
+      // Allow clean retry on subsequent hover/click if offline or transient network error
+      prefetchedLoaders.delete(loader);
+    });
+};
+
+const preloadTabChunk = (tabId, isPremium) => {
+  if (tabId === 'dashboard') return prefetchLoader(loadDashboardView);
+  if (tabId === 'workers' || tabId === 'reports' || tabId === 'calendar') return prefetchLoader(loadCalendarReportsView);
+  if (tabId === 'operations') return prefetchLoader(loadOperationsView);
+  if (tabId === 'counterparties') return prefetchLoader(loadCounterpartiesView);
+  if (tabId === 'expenses') return prefetchLoader(isPremium ? loadExpensesView : loadPremiumUpgradeLockScreen);
+  if (tabId === 'accounting' || tabId === 'financials' || tabId === 'settlements') {
+    return prefetchLoader(isPremium ? loadFinanceAndAccountingView : loadPremiumUpgradeLockScreen);
+  }
+  return Promise.resolve();
+};
+
 // Lazy-loaded primary views & portals
-const DashboardView = lazyNamed(() => import('./components/DashboardView'), 'DashboardView');
-const CounterpartiesView = lazyNamed(() => import('./components/CounterpartiesView'), 'CounterpartiesView');
-const CalendarReportsView = lazyNamed(() => import('./components/CalendarReportsView'), 'CalendarReportsView');
-const ExpensesView = lazyNamed(() => import('./components/ExpensesView'), 'ExpensesView');
-const FinanceAndAccountingView = lazyNamed(() => import('./components/FinanceAndAccountingView'), 'FinanceAndAccountingView');
-const OperationsView = lazy(() => import('./components/OperationsView'));
+const DashboardView = lazyNamed(loadDashboardView, 'DashboardView');
+const CounterpartiesView = lazyNamed(loadCounterpartiesView, 'CounterpartiesView');
+const CalendarReportsView = lazyNamed(loadCalendarReportsView, 'CalendarReportsView');
+const ExpensesView = lazyNamed(loadExpensesView, 'ExpensesView');
+const FinanceAndAccountingView = lazyNamed(loadFinanceAndAccountingView, 'FinanceAndAccountingView');
+const OperationsView = lazy(loadOperationsView);
 const LoginView = lazyNamed(() => import('./components/LoginView'), 'LoginView');
 const WorkerViewPortal = lazyNamed(() => import('./components/WorkerViewPortal'), 'WorkerViewPortal');
 const WorkerLinkLoginScreen = lazyNamed(() => import('./components/WorkerLinkLoginScreen'), 'WorkerLinkLoginScreen');
 const SuperAdminPortal = lazyNamed(() => import('./components/admin/SuperAdminPortal'), 'SuperAdminPortal');
-const PremiumUpgradeLockScreen = lazyNamed(() => import('./components/common/PremiumUpgradeLockScreen'), 'PremiumUpgradeLockScreen');
+const PremiumUpgradeLockScreen = lazyNamed(loadPremiumUpgradeLockScreen, 'PremiumUpgradeLockScreen');
 
 // Lazy-loaded modals & overlays (only downloaded when opened)
 const AddExpenseModal = lazyNamed(() => import('./components/AddExpenseModal'), 'AddExpenseModal');
@@ -48,7 +82,6 @@ const NewProjectModal = lazyNamed(() => import('./components/NewProjectModal'), 
 const ProjectSettingsModal = lazyNamed(() => import('./components/ProjectSettingsModal'), 'ProjectSettingsModal');
 const WorkerProfileModal = lazyNamed(() => import('./components/WorkerProfileModal'), 'WorkerProfileModal');
 const GlobalSettingsModal = lazy(() => import('./components/GlobalSettingsModal'));
-const LockScreenModal = lazyNamed(() => import('./components/LockScreenModal'), 'LockScreenModal');
 const InstallPwaModal = lazyNamed(() => import('./components/InstallPwaModal'), 'InstallPwaModal');
 const ProductTour = lazyNamed(() => import('./components/ProductTour'), 'ProductTour');
 const FloatingSetupChecklist = lazyNamed(() => import('./components/FloatingSetupChecklist'), 'FloatingSetupChecklist');
@@ -114,7 +147,74 @@ function AppContent() {
     return 'dashboard';
   };
 
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTabImmediate] = useState('dashboard');
+  const [renderedTab, setRenderedTab] = useState('dashboard');
+  const [isTabPending, startTabTransition] = useTransition();
+
+  const handlePrefetchTab = useCallback(
+    (tabId) => {
+      preloadTabChunk(tabId, isPremium);
+    },
+    [isPremium]
+  );
+
+  const setActiveTab = useCallback(
+    (nextTab) => {
+      setActiveTabImmediate(nextTab);
+      preloadTabChunk(nextTab, isPremium);
+      startTabTransition(() => {
+        setRenderedTab(nextTab);
+      });
+    },
+    [isPremium]
+  );
+
+  // Warm all permitted primary tab chunks in the background right after first paint
+  // so first-time tab switching is instantaneous with zero loading spinner.
+  useEffect(() => {
+    if (!user || isWorker || isScreenLocked) return;
+    if (typeof navigator !== 'undefined' && navigator.connection?.saveData) return;
+
+    const queue = [];
+    if (canViewDashboard) queue.push('dashboard');
+    if (canViewAttendance) queue.push('workers');
+    if (canViewExpenses || canViewAccounting) queue.push('operations');
+    if (canViewExpenses) queue.push('expenses');
+    if (canViewAccounting) queue.push('accounting');
+
+    let cancelled = false;
+    const handles = [];
+    const scheduleIdle =
+      typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
+        ? (cb) => {
+            const id = window.requestIdleCallback(cb, { timeout: 1200 });
+            handles.push(() => window.cancelIdleCallback(id));
+          }
+        : (cb) => {
+            const id = window.setTimeout(cb, 120);
+            handles.push(() => window.clearTimeout(id));
+          };
+
+    const runNext = (idx) => {
+      if (cancelled || idx >= queue.length) return;
+      scheduleIdle(() => {
+        if (cancelled) return;
+        preloadTabChunk(queue[idx], isPremium).finally(() => {
+          if (cancelled) return;
+          const nextTimer = window.setTimeout(() => runNext(idx + 1), 160);
+          handles.push(() => window.clearTimeout(nextTimer));
+        });
+      });
+    };
+
+    const bootTimer = window.setTimeout(() => runNext(0), 400);
+    handles.push(() => window.clearTimeout(bootTimer));
+
+    return () => {
+      cancelled = true;
+      handles.forEach((cancel) => cancel());
+    };
+  }, [user?.id, isWorker, isScreenLocked, isPremium, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting]);
 
   // Auto-redirect activeTab if current user does not have permission for it
   useEffect(() => {
@@ -122,7 +222,7 @@ function AppContent() {
     if (!isTabPermitted(activeTab)) {
       setActiveTab(getFirstPermittedTab());
     }
-  }, [user?.id, user?.role, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting, activeTab, isWorker]);
+  }, [user?.id, user?.role, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting, activeTab, isWorker, setActiveTab]);
 
   useEffect(() => {
     const handleNavigate = (e) => {
@@ -260,7 +360,8 @@ function AppContent() {
 
   const handleOpenLoggingModal = (dateStr) => {
     if (!hasPermission('attendance.write')) return;
-    setLoggingModalDate(dateStr || null);
+    const safeDate = typeof dateStr === 'string' && dateStr.trim() ? dateStr : null;
+    setLoggingModalDate(safeDate);
     setIsLoggingModalOpen(true);
   };
 
@@ -342,7 +443,7 @@ function AppContent() {
 
   // Desktop Global Keyboard Shortcuts
   useEffect(() => {
-    if (!user || isWorker) return;
+    if (!user || isWorker || isScreenLocked) return;
 
     const handleKeyDown = (e) => {
       // 1. Settings shortcut (Shift+,)
@@ -484,7 +585,7 @@ function AppContent() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [user, isWorker, openGlobalSettings, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting, hasPermission]);
+  }, [user, isWorker, isScreenLocked, openGlobalSettings, canViewDashboard, canViewAttendance, canViewExpenses, canViewAccounting, hasPermission]);
 
   // 0. Personal link / QR code in progress (or failed): never flash the login page
   if (linkLogin && linkLogin.status !== 'idle') {
@@ -508,6 +609,11 @@ function AppContent() {
         <LoginView theme={theme} toggleTheme={toggleTheme} />
       </Suspense>
     );
+  }
+
+  // 1.5. Hard Screen Lock Gate: block ALL dashboard/portal DOM & data until password is verified
+  if (isScreenLocked) {
+    return <LockScreenModal />;
   }
 
   // 2. If logged in as Worker, render Dedicated Read-Only Worker Portal
@@ -534,26 +640,39 @@ function AppContent() {
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        onPrefetchTab={handlePrefetchTab}
         theme={theme}
         toggleTheme={toggleTheme}
         onOpenBackupModal={() => setIsBackupModalOpen(true)}
         onOpenChangePasswordModal={() => setIsChangePasswordModalOpen(true)}
         onOpenAboutModal={() => setIsAboutModalOpen(true)}
         onOpenInstallModal={() => setIsInstallModalOpen(true)}
-        
       />
 
+      {/* Non-blocking micro progress bar only if a tab chunk is still streaming on a slow connection */}
+      {isTabPending && (
+        <div
+          aria-hidden="true"
+          className="fixed top-16 inset-x-0 z-50 h-[2.5px] bg-gradient-to-r from-sky-400 via-sky-500 to-indigo-500 animate-pulse pointer-events-none"
+        />
+      )}
+
       {/* Main Content View */}
-      <main key={numberFormat} className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <main
+        key={numberFormat}
+        className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 transition-opacity duration-150 ${
+          isTabPending ? 'opacity-85' : 'opacity-100'
+        }`}
+      >
         <Suspense fallback={<ViewFallback />}>
-          {activeTab === 'dashboard' && canViewDashboard && (
+          {renderedTab === 'dashboard' && canViewDashboard && (
             <DashboardView
               onOpenLoggingModal={handleOpenLoggingModal}
               setActiveTab={setActiveTab}
             />
           )}
 
-          {(activeTab === 'workers' || activeTab === 'reports' || activeTab === 'calendar') && canViewAttendance && (
+          {(renderedTab === 'workers' || renderedTab === 'reports' || renderedTab === 'calendar') && canViewAttendance && (
             <CalendarReportsView
               onOpenLoggingModal={handleOpenLoggingModal}
               navTarget={personnelNav}
@@ -561,15 +680,15 @@ function AppContent() {
             />
           )}
 
-          {activeTab === 'operations' && (canViewExpenses || canViewAccounting) && (
+          {renderedTab === 'operations' && (canViewExpenses || canViewAccounting) && (
             <OperationsView />
           )}
 
-          {activeTab === 'counterparties' && canViewAccounting && (
+          {renderedTab === 'counterparties' && canViewAccounting && (
             <CounterpartiesView />
           )}
 
-          {activeTab === 'expenses' && canViewExpenses && (
+          {renderedTab === 'expenses' && canViewExpenses && (
             isPremium ? (
               <ExpensesView />
             ) : (
@@ -577,7 +696,7 @@ function AppContent() {
             )
           )}
 
-          {(activeTab === 'accounting' || activeTab === 'financials' || activeTab === 'settlements') && canViewAccounting && (
+          {(renderedTab === 'accounting' || renderedTab === 'financials' || renderedTab === 'settlements') && canViewAccounting && (
             isPremium ? (
               <FinanceAndAccountingView initialSubTab="payroll" />
             ) : (
@@ -692,9 +811,6 @@ function AppContent() {
             onClose={closeWorkerProfile}
           />
         )}
-
-        {/* Auto-Lock Screen Inactivity Protection Modal */}
-        {isScreenLocked && <LockScreenModal />}
 
         {/* PWA Direct Installation & Guidance Modal */}
         {isInstallModalOpen && (

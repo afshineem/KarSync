@@ -64,7 +64,7 @@ export function NewProjectModal() {
 
   return createPortal(
     <div 
-      className="fixed inset-0 z-[70] flex bg-slate-900/60 backdrop-blur-xs animate-fade-in items-center justify-center p-0 sm:p-4 print:p-0"
+      className="fixed inset-0 z-[70] flex bg-slate-900/60 animate-fade-in items-center justify-center p-0 sm:p-4 print:p-0"
       onClick={() => setIsNewProjectModalOpen(false)}
     >
       <div 

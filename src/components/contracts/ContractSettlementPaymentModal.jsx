@@ -296,7 +296,7 @@ export default function ContractSettlementPaymentModal({
   return (
     <div
       dir={direction}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 animate-in fade-in duration-200 overflow-y-auto"
     >
       <div className="w-full max-w-3xl my-auto rounded-3xl bg-white/95 dark:bg-slate-950/90 backdrop-blur-2xl border border-white/80 dark:border-slate-800 shadow-[0_25px_60px_rgba(0,0,0,0.2)] overflow-hidden flex flex-col max-h-[92vh]">
         

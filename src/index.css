@@ -66,20 +66,215 @@
     font-feature-settings: "ss01" 0;
   }
 
-  /* When Latin digits mode is active or font-mono / data-latin-digits is used, Exo 2 is enforced */
+  /* When Latin digits mode is active or font-mono / data-latin-digits is used, Exo 2 is enforced for digits while preserving Noto Sans Arabic letter-joining */
   .font-mono, 
   [data-latin-digits], 
   html[data-number-format="latin"] .font-mono,
   input[type="number"],
   .tabular-nums {
-    font-family: 'Exo 2', ui-monospace, SFMono-Regular, monospace !important;
+    font-family: 'Exo 2', 'Noto Sans Arabic', ui-monospace, SFMono-Regular, monospace !important;
     font-feature-settings: "ss01" 0, "tnum" 1 !important;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
+  }
+
+  /* Prevent positive letter-spacing from breaking Arabic/Persian/Kurdish cursive joining inside .font-mono spans */
+  html[dir="rtl"] .font-mono,
+  html[dir="rtl"] [data-latin-digits],
+  html[dir="rtl"] .tabular-nums {
+    letter-spacing: 0 !important;
   }
 
   /* Keep input fields and mono blocks clean for inputting numbers */
   input, textarea, select {
     font-feature-settings: "ss01" 0 !important;
+  }
+}
+
+@keyframes karsyncEnter {
+  from {
+    opacity: var(--ks-enter-opacity, 1);
+    transform: translate3d(var(--ks-enter-x, 0), var(--ks-enter-y, 0), 0) scale(var(--ks-enter-scale, 1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ============================================================================
+ * KarSync Apple Liquid Glass Modal System (Single Source of Truth)
+ * Exact Navbar Liquid Glass formula with layered frosted inner card depth
+ * ============================================================================ */
+@layer components {
+  .ks-glass-backdrop {
+    @apply bg-slate-900/30 dark:bg-slate-950/45;
+  }
+
+  .ks-glass-shell {
+    @apply bg-white/45 dark:bg-slate-950/50 border border-white/75 dark:border-white/15 text-slate-900 dark:text-slate-100;
+    -webkit-backdrop-filter: blur(64px) saturate(200%);
+    backdrop-filter: blur(64px) saturate(200%);
+    box-shadow: 0 28px 70px rgba(15, 23, 42, 0.22), inset 0 1px 1px 0 rgba(255, 255, 255, 0.90);
+  }
+  .dark .ks-glass-shell {
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .ks-glass-header {
+    @apply bg-white/35 dark:bg-slate-950/40 border-b border-white/55 dark:border-white/10;
+  }
+
+  .ks-glass-footer {
+    @apply bg-white/40 dark:bg-slate-950/45 border-t border-white/55 dark:border-white/10;
+  }
+
+  .ks-glass-card {
+    @apply bg-white/75 dark:bg-slate-900/70 border border-white/85 dark:border-white/10 rounded-3xl;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  }
+  .dark .ks-glass-card {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .ks-glass-subpanel {
+    @apply bg-white/60 dark:bg-slate-950/45 border border-white/70 dark:border-white/10 rounded-2xl;
+  }
+
+  .ks-glass-input {
+    @apply bg-white/65 dark:bg-slate-950/55 border border-slate-200/75 dark:border-white/10 rounded-2xl focus:bg-white/90 dark:focus:bg-slate-900/80 transition-colors;
+  }
+
+  .ks-glass-close-btn {
+    @apply w-10 h-10 rounded-2xl bg-white/60 hover:bg-white/90 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] border border-white/75 dark:border-white/15 text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white flex items-center justify-center shadow-xs transition-all active:scale-95 cursor-pointer shrink-0;
+  }
+
+  /* Apple iOS 26 Liquid Glass Floating Dock & Sliding Glass Lens */
+  .ks-glass-dock {
+    background: rgba(255, 255, 255, 0.34);
+    @apply border border-white/75 dark:border-white/15;
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    backdrop-filter: blur(24px) saturate(190%);
+    box-shadow:
+      0 14px 40px rgba(15, 23, 42, 0.14),
+      inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.90),
+      inset 0 -1px 1px 0 rgba(15, 23, 42, 0.06);
+  }
+  .dark .ks-glass-dock {
+    background: rgba(15, 23, 42, 0.64);
+    box-shadow:
+      0 14px 42px rgba(0, 0, 0, 0.64),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 -1px 1px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  /* Unified Liquid Glass Side Drawer (portaled to document.body to bypass parent Backdrop Root) */
+  .ks-glass-drawer {
+    background: rgba(248, 250, 252, 0.78);
+    @apply border-white/80 dark:border-white/15 text-slate-900 dark:text-slate-100;
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    backdrop-filter: blur(28px) saturate(190%);
+    box-shadow:
+      0 24px 60px rgba(15, 23, 42, 0.24),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.95);
+  }
+  .dark .ks-glass-drawer {
+    background: rgba(15, 23, 42, 0.80);
+    box-shadow:
+      0 24px 64px rgba(0, 0, 0, 0.68),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  .ks-glass-dock-desktop {
+    @apply bg-slate-900/[0.045] dark:bg-white/[0.06] border border-white/80 dark:border-white/10;
+    box-shadow:
+      inset 0 1px 2px 0 rgba(15, 23, 42, 0.06),
+      0 4px 18px rgba(15, 23, 42, 0.06);
+  }
+  .dark .ks-glass-dock-desktop {
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.08),
+      0 4px 18px rgba(0, 0, 0, 0.35);
+  }
+
+  .ks-glass-lens {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.14) 52%,
+      rgba(148, 163, 184, 0.10) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      0 4px 14px rgba(15, 23, 42, 0.10),
+      0 2px 6px rgba(2, 132, 199, 0.10),
+      inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.92),
+      inset 0 -1px 1.5px 0 rgba(15, 23, 42, 0.08);
+    will-change: transform, width;
+  }
+  .dark .ks-glass-lens {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.09) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 4px 18px rgba(56, 189, 248, 0.16),
+      0 2px 8px rgba(0, 0, 0, 0.38),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .ks-glass-lens-animated {
+    transition:
+      transform 340ms cubic-bezier(0.32, 0.72, 0, 1),
+      width 340ms cubic-bezier(0.32, 0.72, 0, 1),
+      opacity 180ms ease;
+  }
+
+  .ks-nav-icon-glow {
+    filter: drop-shadow(0 0 7px rgba(2, 132, 199, 0.32));
+  }
+  .dark .ks-nav-icon-glow {
+    filter: drop-shadow(0 0 9px rgba(56, 189, 248, 0.45));
+  }
+}
+
+@layer utilities {
+  .outline-hidden {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-in {
+    animation-name: karsyncEnter;
+    animation-duration: 180ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: backwards;
+  }
+  .fade-in {
+    --ks-enter-opacity: 0;
+  }
+  .zoom-in-95 {
+    --ks-enter-scale: 0.95;
+  }
+  .zoom-in-90 {
+    --ks-enter-scale: 0.9;
+  }
+  .slide-in-from-top {
+    --ks-enter-y: -8px;
+  }
+  .slide-in-from-top-2 {
+    --ks-enter-y: -8px;
+  }
+  .slide-in-from-bottom {
+    --ks-enter-y: 8px;
+  }
+  .slide-in-from-bottom-2 {
+    --ks-enter-y: 8px;
   }
 }
 
@@ -149,6 +344,25 @@
     color: #000000 !important;
     padding: 0 !important;
     margin: 0 !important;
+  }
+
+  body.is-printing-subsidiary-ledger .subsidiary-ledger-modal-root .ks-glass-shell {
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  body.is-printing-subsidiary-ledger .subsidiary-ledger-modal-root .ks-glass-header,
+  body.is-printing-subsidiary-ledger .subsidiary-ledger-modal-root .ks-glass-footer {
+    display: none !important;
   }
 
   body.is-printing-subsidiary-ledger .subsidiary-ledger-table-container {
