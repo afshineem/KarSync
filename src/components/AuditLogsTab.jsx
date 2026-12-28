@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../db/db';
-import { supabase } from '../services/realtimeSync';
+import { supabase, getActiveSessionToken, isRpcUnavailableError } from '../services/realtimeSync';
 import { Activity, Clock, Search, Filter, Eye, ChevronDown } from 'lucide-react';
 import { usePermissions } from '../context/AuthContext';
 import { useProject } from '../context/ProjectContext';
-import { logAuditAction } from '../services/auditLogger';
+import { logAuditAction, syncPendingLocalAuditLogs } from '../services/auditLogger';
 import { useLanguage } from '../i18n/LanguageContext';
 
 const isAttendanceLog = (log) =>
@@ -95,46 +95,58 @@ export default function AuditLogsTab({ workspaceId }) {
       if (db.audit_logs) {
         localLogs = await db.audit_logs?.where('workspace_id').equals(effectiveWorkspaceId).toArray() || [];
         localLogs.sort((a,b) => new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt));
-        
+
         const orphanLogs = await db.audit_logs?.where('workspace_id').equals('local-offline-workspace').toArray() || [];
         if (orphanLogs.length > 0) {
-           const updated = orphanLogs.map(l => ({...l, workspace_id: effectiveWorkspaceId}));
-           await db.audit_logs.bulkPut(updated);
-           if (navigator.onLine) supabase.from('audit_logs').upsert(updated).catch(()=>{});
-           localLogs = [...updated, ...localLogs].sort((a,b) => new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt));
+          const updated = orphanLogs.map(l => ({ ...l, workspace_id: effectiveWorkspaceId }));
+          await db.audit_logs.bulkPut(updated);
+          localLogs = [...updated, ...localLogs].sort((a,b) => new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt));
         }
       }
-      
+
       if (localLogs.length > 0) {
         setLogs(localLogs);
       }
 
-      // 2. Delta Sync from Supabase (fetch only newer audit logs if local cache already exists)
+      // 2. Push any unsynced local logs via SECURITY DEFINER RPC, then pull latest 200 rows from server
       if (navigator.onLine) {
-        const latestLocalCreatedAt = localLogs.length > 0
-          ? (localLogs[0].created_at || localLogs[0].createdAt || null)
-          : null;
-        let query = supabase.from('audit_logs')
-          .select('*')
-          .eq('workspace_id', effectiveWorkspaceId)
-          .order('created_at', { ascending: false })
-          .limit(100);
-        if (latestLocalCreatedAt) {
-          query = query.gt('created_at', latestLocalCreatedAt);
+        await syncPendingLocalAuditLogs(effectiveWorkspaceId, { maxBatch: 150, force: true }).catch(() => {});
+
+        let remoteRows = null;
+        let fetchError = null;
+
+        // Primary path: SECURITY DEFINER RPC (works for both Owner JWT & Staff 30-day session token)
+        const { data: rpcRes, error: rpcErr } = await supabase.rpc('karsync_fetch_audit_logs', {
+          p_session_token: getActiveSessionToken(),
+          p_limit: 200
+        });
+
+        if (!rpcErr && rpcRes?.ok && Array.isArray(rpcRes.logs)) {
+          remoteRows = rpcRes.logs;
+        } else if (isRpcUnavailableError(rpcErr) || !rpcRes?.ok) {
+          // Fallback path: direct SELECT (works for authenticated owner)
+          const { data, error } = await supabase.from('audit_logs')
+            .select('*')
+            .eq('workspace_id', effectiveWorkspaceId)
+            .order('created_at', { ascending: false })
+            .limit(200);
+          remoteRows = data;
+          fetchError = error;
         }
-        const { data, error } = await query;
 
-        if (error) console.error('Failed to fetch audit logs from Supabase:', error);
+        if (fetchError) console.error('Failed to fetch audit logs from Supabase:', fetchError);
 
-        if (data && data.length > 0) {
-          // Merge server + local by id (don't drop logs that exist only locally)
+        if (remoteRows && remoteRows.length > 0) {
+          // Merge server + local by id so neither backfilled server rows nor offline local rows are dropped
           const byId = new Map();
-          [...localLogs, ...data].forEach(l => byId.set(l.id, l));
+          [...localLogs, ...remoteRows].forEach(l => {
+            if (l?.id) byId.set(l.id, l);
+          });
           const merged = [...byId.values()].sort(
             (a, b) => new Date(b.created_at || b.createdAt) - new Date(a.created_at || a.createdAt)
           );
           setLogs(merged);
-          if (db.audit_logs) await db.audit_logs.bulkPut(data).catch(()=>{});
+          if (db.audit_logs) await db.audit_logs.bulkPut(remoteRows).catch(() => {});
         } else if (localLogs.length === 0) {
           // Auto-seed initial log if completely empty
           await logAuditAction({
@@ -143,7 +155,6 @@ export default function AuditLogsTab({ workspaceId }) {
             entityId: effectiveWorkspaceId,
             details: { message: c.systemInitMessage }
           });
-          // Reload logs after 1 sec
           setTimeout(loadLogs, 1000);
         }
       }
@@ -199,7 +210,18 @@ export default function AuditLogsTab({ workspaceId }) {
       const typeStr = (log.action_type || '').toUpperCase();
       if (filterType === 'USER' && !typeStr.includes('USER')) return false;
       if (filterType === 'ATTENDANCE' && !typeStr.includes('ATTENDANCE')) return false;
-      if (filterType === 'FINANCIAL' && !typeStr.includes('EXPENSE') && !typeStr.includes('PAYMENT') && !typeStr.includes('SETTLEMENT')) return false;
+      if (
+        filterType === 'FINANCIAL' &&
+        !typeStr.includes('EXPENSE') &&
+        !typeStr.includes('PAYMENT') &&
+        !typeStr.includes('SETTLEMENT') &&
+        !typeStr.includes('LOAN') &&
+        !typeStr.includes('CHEQUE') &&
+        !typeStr.includes('CONTRACT') &&
+        !typeStr.includes('INCOME') &&
+        !typeStr.includes('TRANSFER') &&
+        !typeStr.includes('FINANCIAL_YEAR')
+      ) return false;
       if (filterType === 'SYSTEM' && !typeStr.includes('SYSTEM')) return false;
     }
     if (filterUser && !log.user_name?.toLowerCase().includes(filterUser.toLowerCase())) return false;

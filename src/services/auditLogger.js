@@ -151,23 +151,43 @@ function pushAuditLogToSupabase(log) {
 // Push logs that only exist locally (written before the RPC fix, or while offline).
 // The RPC is idempotent (ON CONFLICT DO NOTHING), so re-sending is safe.
 let localPushDone = false;
-async function pushLocalAuditLogsOnce(workspaceId) {
-  if (localPushDone || !workspaceId || !db.audit_logs) return;
-  localPushDone = true;
+let isSyncingLocalLogs = false;
+
+export async function syncPendingLocalAuditLogs(workspaceId, { maxBatch = 150, force = false } = {}) {
+  if (isSyncingLocalLogs || !navigator.onLine || !supabase || !workspaceId || !db.audit_logs) return { synced: 0 };
+  if (localPushDone && !force) return { synced: 0, skipped: true };
+  isSyncingLocalLogs = true;
+  let synced = 0;
   try {
     const local = await db.audit_logs.where('workspace_id').equals(workspaceId).toArray();
-    for (const log of local) {
+    const sorted = local
+      .sort((a, b) => new Date(b.created_at || b.createdAt || 0) - new Date(a.created_at || a.createdAt || 0))
+      .slice(0, maxBatch);
+
+    for (const log of sorted) {
+      if (!log?.id) continue;
       const { error } = await pushAuditLogToSupabase(log);
       if (error) {
         console.warn('Audit log resync failed:', error.message);
-        localPushDone = false; // try again on the next log
-        break;
+        localPushDone = false;
+        return { synced, error: error.message };
       }
+      synced++;
     }
+    localPushDone = true;
+    return { synced };
   } catch (e) {
     localPushDone = false;
     console.warn('Audit log resync error:', e);
+    return { synced, error: e?.message };
+  } finally {
+    isSyncingLocalLogs = false;
   }
+}
+
+async function pushLocalAuditLogsOnce(workspaceId) {
+  if (localPushDone || !workspaceId || !db.audit_logs) return;
+  await syncPendingLocalAuditLogs(workspaceId);
 }
 
 export async function logAuditAction(payload) {
