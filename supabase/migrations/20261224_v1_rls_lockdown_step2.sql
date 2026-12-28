@@ -101,6 +101,11 @@ GRANT EXECUTE ON FUNCTION public.karsync_sync_probe(TEXT) TO anon, authenticated
 GRANT EXECUTE ON FUNCTION public.karsync_pull_deltas(TEXT, JSONB, TEXT[]) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.karsync_push_batch(TEXT, JSONB, JSONB) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.worker_portal_login(TEXT) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.insert_audit_log(UUID, UUID, UUID, TEXT, UUID, TEXT, TEXT, TEXT, JSONB, TIMESTAMPTZ) TO anon, authenticated;
+DO $$
+BEGIN
+  IF to_regprocedure('public.insert_audit_log(uuid,uuid,uuid,text,uuid,text,text,text,jsonb,timestamp with time zone)') IS NOT NULL THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.insert_audit_log(UUID, UUID, UUID, TEXT, UUID, TEXT, TEXT, TEXT, JSONB, TIMESTAMPTZ) TO anon, authenticated';
+  END IF;
+END $$;
 
 NOTIFY pgrst, 'reload schema';
