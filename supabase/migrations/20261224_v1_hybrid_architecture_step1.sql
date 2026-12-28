@@ -148,7 +148,38 @@ BEGIN
         WHERE table_schema = 'public' AND table_name = v_tbl AND column_name = 'project_id'
           AND data_type <> 'text'
       ) THEN
+        -- PostgreSQL rejects ALTER COLUMN TYPE while any RLS policy references that column
+        FOR v_con IN
+          SELECT policyname
+          FROM pg_policies
+          WHERE schemaname = 'public'
+            AND tablename = v_tbl
+            AND (
+              COALESCE(qual, '') ILIKE '%project_id%'
+              OR COALESCE(with_check, '') ILIKE '%project_id%'
+            )
+        LOOP
+          EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', v_con.policyname, v_tbl);
+        END LOOP;
+
         EXECUTE format('ALTER TABLE public.%I ALTER COLUMN project_id TYPE TEXT USING project_id::text', v_tbl);
+
+        -- Restore owner-scoped authenticated access if table has user_id
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = v_tbl AND column_name = 'user_id'
+        ) THEN
+          EXECUTE format(
+            'DROP POLICY IF EXISTS %I ON public.%I',
+            'karsync_v1_owner_manage_' || v_tbl,
+            v_tbl
+          );
+          EXECUTE format(
+            'CREATE POLICY %I ON public.%I FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id)',
+            'karsync_v1_owner_manage_' || v_tbl,
+            v_tbl
+          );
+        END IF;
       END IF;
 
       -- Relax NOT NULL constraints that may be absent on migrated JSON payloads
