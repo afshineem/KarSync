@@ -54,20 +54,24 @@
           }
           msg = 'بارگذاری ناموفق فایل: ' + fileUrl;
           console.warn(msg);
-          if ('serviceWorker' in navigator && !sessionStorage.getItem('karsync_reloaded_on_err')) {
-            sessionStorage.setItem('karsync_reloaded_on_err', '1');
-            navigator.serviceWorker.getRegistrations().then(function(regs) {
-              for (var reg of regs) { reg.unregister(); }
-              if ('caches' in window) {
-                caches.keys().then(function(keys) {
-                  Promise.all(keys.map(function(k) { return caches.delete(k); })).then(function() {
-                    window.location.reload();
+          if (navigator.onLine && 'serviceWorker' in navigator && !sessionStorage.getItem('karsync_reloaded_on_err')) {
+            // Only attempt self-healing cache reset when online and a same-origin JS/CSS bundle failed
+            var isSameOriginBundle = (fileUrl.indexOf('/assets/') !== -1 || fileUrl.indexOf(window.location.origin + '/assets/') === 0);
+            if (isSameOriginBundle) {
+              sessionStorage.setItem('karsync_reloaded_on_err', '1');
+              navigator.serviceWorker.getRegistrations().then(function(regs) {
+                for (var reg of regs) { reg.unregister(); }
+                if ('caches' in window) {
+                  caches.keys().then(function(keys) {
+                    Promise.all(keys.map(function(k) { return caches.delete(k); })).then(function() {
+                      window.location.reload();
+                    });
                   });
-                });
-              } else {
-                window.location.reload();
-              }
-            });
+                } else {
+                  window.location.reload();
+                }
+              });
+            }
           }
         } else if (e.message) {
           msg = e.message + (e.filename ? ' (' + e.filename + ':' + e.lineno + ')' : '');

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'karsync-cache-v1.0.0';
+const CACHE_NAME = 'karsync-cache-v1.0.1';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -235,6 +235,28 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await Promise.allSettled(ASSETS_TO_CACHE.map((url) => cache.add(url)));
+      try {
+        const res = await fetch('/index.html', { cache: 'no-store' });
+        if (res && res.ok) {
+          const clone = res.clone();
+          await cache.put('/index.html', clone);
+          await cache.put('/', res.clone());
+          const html = await res.text();
+          const assetMatches = html.match(/(?:src|href)=["'](\/assets\/[^"']+)["']/g) || [];
+          const assetUrls = Array.from(
+            new Set(
+              assetMatches
+                .map((m) => m.replace(/^(?:src|href)=["']/, '').replace(/["']$/, ''))
+                .filter(Boolean)
+            )
+          );
+          if (assetUrls.length > 0) {
+            await Promise.allSettled(assetUrls.map((u) => cache.add(u)));
+          }
+        }
+      } catch {
+        // Ignore precache network error during offline install
+      }
     })
   );
   self.skipWaiting();
@@ -369,17 +391,63 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const urlObj = new URL(event.request.url);
+  const isSameOrigin = urlObj.origin === self.location.origin;
+
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => {});
+            const cloneRoot = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put('/index.html', clone).catch(() => {});
+              cache.put('/', cloneRoot).catch(() => {});
+            }).catch(() => {});
           }
           return networkResponse;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(async () => {
+          const cachedIndex =
+            (await caches.match('/index.html', { ignoreSearch: true })) ||
+            (await caches.match('/', { ignoreSearch: true })) ||
+            (await caches.match(event.request, { ignoreSearch: true }));
+          if (cachedIndex) return cachedIndex;
+          return new Response(
+            '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KarSync Offline</title></head><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#f8fafc;text-align:center;padding:24px;"><div><h2>اتصال اینترنت قطع است</h2><p style="opacity:.8">لطفاً یک‌بار با اینترنت برنامه را باز کنید تا فایل‌های آفلاین ذخیره شوند.</p></div></body></html>',
+            { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
+        })
+    );
+    return;
+  }
+
+  // Cache-first for Vite content-hashed bundles, fonts, and static app icons (instant offline boot)
+  const isStaticAsset =
+    isSameOrigin &&
+    (urlObj.pathname.startsWith('/assets/') ||
+      urlObj.pathname.startsWith('/fonts/') ||
+      /\.(png|jpg|jpeg|svg|webp|woff2?|css|js|json)$/i.test(urlObj.pathname));
+
+  if (isStaticAsset) {
+    event.respondWith(
+      caches.match(event.request, { ignoreSearch: urlObj.pathname.startsWith('/fonts/') }).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            (networkResponse.type === 'basic' || networkResponse.type === 'cors')
+          ) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache).catch(() => {});
+            });
+          }
+          return networkResponse;
+        });
+      })
     );
     return;
   }
@@ -399,8 +467,6 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       })
-      .catch(() => {
-        return caches.match(event.request);
-      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
