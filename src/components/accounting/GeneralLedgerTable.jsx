@@ -37,6 +37,7 @@ import {
   X,
   Check,
   ChevronLeft,
+  ChevronRight,
   ChevronDown,
   ChevronUp,
   Layers,
@@ -971,6 +972,218 @@ export function GeneralLedgerTable({
     XLSX.writeFile(workbook, fileName);
   }, [ledgerItems, currency, language, projectName]);
 
+  // متادیتای مشترک دسته‌بندی برای کارت موبایل اسناد
+  const getMobileCategoryMeta = (tx) => {
+    let categoryBadgeClass = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70';
+    let shortCatLabel = tx.categoryLabel;
+    if (tx.category === 'petty_cash') {
+      categoryBadgeClass = 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/80';
+      shortCatLabel = txt.catShortIncome;
+    } else if (tx.category === 'worker_settlement') {
+      categoryBadgeClass = 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80';
+      shortCatLabel = txt.catShortSettlement;
+    } else if (tx.category === 'advance_payment') {
+      categoryBadgeClass = 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/80';
+      shortCatLabel = txt.catShortAdvance;
+    } else if (tx.category === 'worker_bonus') {
+      categoryBadgeClass = 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80';
+      shortCatLabel = txt.catShortBonus;
+    } else if (tx.category === 'workshop_expense') {
+      categoryBadgeClass = 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/80';
+      shortCatLabel = txt.catShortExpense;
+    } else if (tx.category === 'contract_settlement') {
+      categoryBadgeClass = 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800/80';
+      shortCatLabel = language === 'ku' ? 'صورت‌وەزعییەت' : language === 'en' ? 'Contract Billing' : 'صورت‌وضعیت قرارداد';
+    } else if (tx.category === 'contract_payment') {
+      categoryBadgeClass = 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80';
+      shortCatLabel = language === 'ku' ? 'پارەدانی عەقد' : language === 'en' ? 'Contract Pmt' : 'پرداخت قرارداد';
+    } else if (tx.category === 'account_transfer') {
+      categoryBadgeClass = 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/80';
+      shortCatLabel = txt.catShortTransfer;
+    } else if (tx.category === 'fiscal_opening') {
+      categoryBadgeClass = 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/50 dark:border-emerald-700/70 font-black';
+      shortCatLabel = language === 'ku' ? 'سەندی کردنەوە' : language === 'en' ? 'Opening Entry' : 'سند افتتاحیه';
+    } else if (tx.category === 'fiscal_closing') {
+      categoryBadgeClass = 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/50 dark:border-amber-700/70 font-black';
+      shortCatLabel = language === 'ku' ? 'سەندی داخستن' : language === 'en' ? 'Closing Entry' : 'سند اختتامیه';
+    }
+
+    const primaryDisplayTitle = (tx.category === 'worker_settlement' || tx.category === 'advance_payment' || tx.category === 'worker_bonus')
+      ? (tx.personName || tx.title)
+      : tx.title;
+
+    return { categoryBadgeClass, shortCatLabel, primaryDisplayTitle };
+  };
+
+  // رندر کارت افقی و فشرده تراکنش در نمای موبایل (< md)
+  const renderMobileTransactionCard = (tx, idx) => {
+    const isInflow = tx.type === 'inflow';
+    const isDraft = tx.status !== 'approved';
+    const isSelected = selectedIds.has(tx.id);
+    const amountNum = Number(tx.amount || 0);
+    const isZeroAmount = Math.abs(amountNum) < 0.0001;
+    const currencyUnit = getCurrencySymbol(currency, language);
+    const { categoryBadgeClass, shortCatLabel, primaryDisplayTitle } = getMobileCategoryMeta(tx);
+    const isRtlDir = language !== 'en';
+    const nonCashLabel = language === 'ku' ? 'نانەقد' : language === 'en' ? 'Non-cash' : 'غیرنقدی';
+
+    const openVoucherDetails = () => {
+      window.dispatchEvent(
+        new CustomEvent('karsync-open-voucher', {
+          detail: { item: tx, voucherNumber: tx.voucherNumber || undefined }
+        })
+      );
+    };
+
+    return (
+      <div
+        key={`m_${tx.id}_${idx}`}
+        role="button"
+        tabIndex={0}
+        onClick={openVoucherDetails}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openVoucherDetails();
+          }
+        }}
+        className={`w-full text-start rounded-2xl p-3.5 transition-all active:scale-[0.99] cursor-pointer overflow-hidden border ${
+          tx.isFiscalEntry
+            ? tx.fiscalEntryKind === 'closing'
+              ? 'bg-amber-50/80 dark:bg-amber-950/35 border-amber-300/70 dark:border-amber-700/60 shadow-2xs'
+              : 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300/70 dark:border-emerald-700/60 shadow-2xs'
+            : isSelected
+            ? 'bg-emerald-50/85 dark:bg-emerald-950/40 border-emerald-400/70 dark:border-emerald-600/70 shadow-xs'
+            : 'ks-glass-card rounded-2xl hover:bg-white/90 dark:hover:bg-slate-900/90'
+        }`}
+      >
+        {/* سطر اول: عنوان (حداکثر ۲ خط) + مبلغ استاندارد LTR با واحد پول */}
+        <div className="flex items-start justify-between gap-2.5 min-w-0">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            {isDraft && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleSelectItem(tx.id);
+                }}
+                aria-label={txt.tipSelectForBatch}
+                className="mt-0.5 p-0.5 text-slate-400 hover:text-emerald-600 shrink-0 cursor-pointer"
+              >
+                {isSelected ? (
+                  <CheckSquare className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Square className="w-4 h-4" />
+                )}
+              </button>
+            )}
+            <h4 className="font-bold text-slate-900 dark:text-white text-[13px] leading-snug line-clamp-2 min-w-0 break-words">
+              {primaryDisplayTitle}
+            </h4>
+          </div>
+
+          {/* مبلغ با فرمت LTR استاندارد یا حالت خنثی برای صفر */}
+          <div className="shrink-0 text-end">
+            {isZeroAmount ? (
+              <div className="flex flex-col items-end gap-0.5">
+                <span className="inline-flex items-baseline gap-1 font-black text-sm text-slate-500 dark:text-slate-400 leading-none whitespace-nowrap">
+                  <span dir="ltr" className="font-mono">0</span>
+                  <span className="font-sans text-[10px] font-bold opacity-85">{currencyUnit}</span>
+                </span>
+                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700/70 leading-none">
+                  {nonCashLabel}
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-col items-end gap-0.5">
+                <span
+                  className={`inline-flex items-baseline gap-1 font-black text-[13px] sm:text-sm leading-none whitespace-nowrap ${
+                    isInflow
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  <span dir="ltr" className="font-mono">
+                    {isInflow ? '+' : '-'} {formatAmount(Math.abs(amountNum), currency)}
+                  </span>
+                  <span className="font-sans text-[10px] font-bold opacity-85">
+                    {currencyUnit}
+                  </span>
+                </span>
+                {tx.isAmended && tx.originalAmount !== undefined && (
+                  <span dir="ltr" className="text-[10px] font-mono text-slate-400 line-through leading-none">
+                    {formatAmount(tx.originalAmount, currency)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* سطر دوم: متادیتای فشرده (شماره سند + نقطه وضعیت + تاریخ + نوع + حساب) + فلش جزئیات */}
+        <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+            {tx.voucherNumber ? (
+              <span
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-sky-500/10 dark:bg-sky-400/15 text-sky-700 dark:text-sky-300 border border-sky-400/25 shrink-0"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isDraft ? 'bg-amber-500' : 'bg-emerald-500'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span dir="ltr">{tx.voucherNumber}</span>
+              </span>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                  isDraft
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/30'
+                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-400/30'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isDraft ? 'bg-amber-500' : 'bg-emerald-500'
+                  }`}
+                />
+              </span>
+            )}
+
+            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+              {formatDateDisplay(tx.rawDate, language, numberFormat, calendarType)}
+            </span>
+
+            <span className={`inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${categoryBadgeClass}`}>
+              {shortCatLabel}
+            </span>
+
+            {tx.accountName && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 max-w-[130px] min-w-0">
+                {tx.accountType === 'bank' ? (
+                  <CreditCard className="w-2.5 h-2.5 text-sky-500 shrink-0" />
+                ) : (
+                  <Coins className="w-2.5 h-2.5 text-amber-500 shrink-0" />
+                )}
+                <span className="truncate">{tx.accountName}</span>
+              </span>
+            )}
+          </div>
+
+          <span className="w-6 h-6 rounded-lg bg-slate-100/80 dark:bg-white/[0.06] text-slate-400 dark:text-slate-500 flex items-center justify-center shrink-0">
+            {isRtlDir ? (
+              <ChevronLeft className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" />
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   // رندر یک ردیف تراکنش در جدول (مشترک بین حالت گروه‌بندی ماهانه و نمای کلی)
   const renderTransactionRow = (tx, idx) => {
     const isInflow = tx.type === 'inflow';
@@ -1733,24 +1946,143 @@ export function GeneralLedgerTable({
         </div>
       )}
 
-      {/* جدول داده‌های دفتر کل (۶ ستونه، با پشتیبانی از حالت گروه‌بندی ماهانه و حالت کلی بدون دسته‌بندی) */}
-      <div className="overflow-x-auto">
-        {sortedLedgerItems.length === 0 ? (
-          <div className="p-8 sm:p-12 text-center">
-            <div className="w-14 h-14 mx-auto rounded-3xl bg-slate-100 dark:bg-slate-800/60 text-slate-400 flex items-center justify-center mb-3">
-              <TableIcon className="w-7 h-7" />
-            </div>
-            <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
-              {txt.emptyTitle}
-            </h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-              {txt.emptySubtitleAlt}
-            </p>
+      {/* جدول داده‌های دفتر کل (دسکتاپ: ۶ ستونه | موبایل: کارت‌های افقی جمع‌وجور با هدر ماهانه دو سطری) */}
+      {sortedLedgerItems.length === 0 ? (
+        <div className="p-8 sm:p-12 text-center">
+          <div className="w-14 h-14 mx-auto rounded-3xl bg-slate-100 dark:bg-slate-800/60 text-slate-400 flex items-center justify-center mb-3">
+            <TableIcon className="w-7 h-7" />
           </div>
-        ) : (
-          <table className="w-full text-right text-xs">
-            <thead>
-              <tr className="bg-slate-50/90 dark:bg-slate-800/50 border-b border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold text-[11px]">
+          <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+            {txt.emptyTitle}
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
+            {txt.emptySubtitleAlt}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* نمای موبایل (< md): کارت‌های شیشه‌ای تمام‌عرض با هدر ماهانه ۲ سطری بدون بریدگی */}
+          <div className="md:hidden px-3 py-3 pb-24 space-y-3 overflow-x-hidden">
+            {viewMode === 'flat' ? (
+              <div className="space-y-2.5">
+                {sortedLedgerItems.map((tx, idx) => renderMobileTransactionCard(tx, idx))}
+              </div>
+            ) : (
+              monthlyGroups.map((group, groupIdx) => {
+                const collapsed = isMonthCollapsed(group.monthKey, groupIdx, group.draftCount);
+                const isFullExpanded = expandedFullMonths.has(group.monthKey);
+                const MAX_VISIBLE_PER_MONTH = 12;
+                const visibleGroupItems = isFullExpanded
+                  ? group.items
+                  : group.items.slice(0, MAX_VISIBLE_PER_MONTH);
+                const hiddenCount = group.items.length - visibleGroupItems.length;
+                const currencyUnit = getCurrencySymbol(currency, language);
+
+                return (
+                  <div key={`mg_${group.monthKey}`} className="space-y-2.5">
+                    {/* هدر ماهانه ۲ سطری */}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMonth(group.monthKey)}
+                      className="w-full text-start rounded-2xl bg-slate-100/85 hover:bg-slate-200/70 dark:bg-slate-800/75 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/70 px-3.5 py-2.5 transition-colors cursor-pointer space-y-2"
+                    >
+                      {/* سطر اول: نام ماه + بج تعداد + بج در انتظار + فلش */}
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                          <span className="w-6 h-6 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 shadow-2xs shrink-0">
+                            {collapsed ? (
+                              language === 'en' ? (
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              )
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-sky-500" />
+                            )}
+                          </span>
+                          <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                          <span className="font-black text-slate-800 dark:text-slate-100 text-xs truncate">
+                            {group.label}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 shrink-0">
+                            {txt.monthDocsCount(group.items.length)}
+                          </span>
+                          {group.draftCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-400/40 shrink-0">
+                              {txt.monthDraftBadge(group.draftCount)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* سطر دوم: ورودی و خروجی کامل با فرمت LTR و واحد پول (بدون بریدگی) */}
+                      {(group.inflowTotal > 0 || group.outflowTotal > 0) && (
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 text-[11px]">
+                          {group.inflowTotal > 0 && (
+                            <span className="inline-flex items-baseline gap-1 min-w-0">
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+                                {txt.monthInflowLabel}
+                              </span>
+                              <span className="inline-flex items-baseline gap-1 text-emerald-600 dark:text-emerald-400 font-bold whitespace-nowrap">
+                                <span dir="ltr" className="font-mono">+ {formatAmount(group.inflowTotal, currency)}</span>
+                                <span className="font-sans text-[10px] opacity-85">{currencyUnit}</span>
+                              </span>
+                            </span>
+                          )}
+                          {group.outflowTotal > 0 && (
+                            <span className="inline-flex items-baseline gap-1 min-w-0">
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
+                                {txt.monthOutflowLabel}
+                              </span>
+                              <span className="inline-flex items-baseline gap-1 text-rose-600 dark:text-rose-400 font-bold whitespace-nowrap">
+                                <span dir="ltr" className="font-mono">- {formatAmount(group.outflowTotal, currency)}</span>
+                                <span className="font-sans text-[10px] opacity-85">{currencyUnit}</span>
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </button>
+
+                    {/* لیست کارت‌های ماه */}
+                    {!collapsed && (
+                      <div className="space-y-2.5">
+                        {visibleGroupItems.map((tx, idx) => renderMobileTransactionCard(tx, idx))}
+
+                        {group.items.length > MAX_VISIBLE_PER_MONTH && (
+                          <div className="text-center pt-1">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleFullMonthItems(group.monthKey)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/60 dark:hover:bg-sky-900/60 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/70 text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              {isFullExpanded ? (
+                                <>
+                                  <ChevronUp className="w-3.5 h-3.5" />
+                                  <span>{txt.showLessInMonth}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="w-3.5 h-3.5" />
+                                  <span>{txt.showMoreInMonth(hiddenCount, group.items.length)}</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* نمای دسکتاپ (md+): جدول فعلی بدون تغییر */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead>
+                <tr className="bg-slate-50/90 dark:bg-slate-800/50 border-b border-slate-200/70 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold text-[11px]">
                 {/* ۱. چک‌باکس انتخاب گروهی یا ردیف */}
                 <th className="py-2.5 px-3 w-9 text-center">
                   {visibleDraftItems.length > 0 ? (
@@ -1882,10 +2214,11 @@ export function GeneralLedgerTable({
                   );
                 })
               )}
-            </tbody>
-          </table>
-        )}
-      </div>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {/* پانویس راهنمای واحد پولی در پایین جدول */}
       {ledgerItems.length > 0 && (
