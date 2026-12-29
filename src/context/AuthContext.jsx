@@ -689,7 +689,7 @@ export function AuthProvider({ children }) {
         is_active: isWorkspaceActive,
         is_suspended: !isWorkspaceActive,
         name: profile?.full_name || supabaseUser.user_metadata?.full_name || supabaseUser.email.split('@')[0],
-        avatar: profile?.avatar || supabaseUser.user_metadata?.avatar_url || '',
+        avatar: profile?.avatar_url || profile?.avatar || supabaseUser.user_metadata?.avatar_url || '',
         title: profile?.title || 'مدیر ارشد کارگاه',
         companyName: profile?.company_name || 'کارگاه من',
         defaultCurrency: profile?.default_currency || 'IQD',
@@ -2376,13 +2376,16 @@ export function AuthProvider({ children }) {
 
     if (navigator.onLine && user.supabaseUser) {
       try {
-        await supabase.from('profiles').upsert({
+        const { error: profileErr } = await supabase.from('profiles').upsert({
           id: user.id,
           full_name: updatedUser.name,
           avatar_url: updatedUser.avatar,
           title: updatedUser.title,
           updated_at: new Date().toISOString()
         });
+        if (profileErr) {
+          console.warn('Supabase profile update error:', profileErr.message);
+        }
       } catch (err) {
         console.warn('Supabase profile update warning:', err);
       }
