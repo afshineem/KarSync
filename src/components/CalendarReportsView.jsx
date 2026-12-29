@@ -30,7 +30,17 @@ import {
   isJalaliCalendar,
   convertDigits
 } from '../utils/formatters';
-import { exportAttendanceToExcel, triggerPrintReport } from './ExportEngine';
+import { exportAttendanceToExcel } from './ExportEngine';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from './print';
 import { 
   Calendar as CalendarIcon, 
   ListFilter, 
@@ -517,6 +527,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
   }, [calendarType, language]);
   const [editingLog, setEditingLog] = useState(null);
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isWorkersModalOpen, setIsWorkersModalOpen] = useState(false);
 
   // Timeline list controls with persistent sort order
@@ -1441,7 +1452,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
               {/* Quick Print PDF */}
               <button
                 type="button"
-                onClick={triggerPrintReport}
+                onClick={() => setIsPrintOpen(true)}
                 className="h-full aspect-square text-slate-500 hover:text-sky-600 hover:bg-white/80 dark:text-slate-400 dark:hover:text-sky-400 dark:hover:bg-slate-700/60 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer"
                 title={t('printPdf')}
                 aria-label={t('printPdf')}
@@ -3416,6 +3427,184 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
           onClose={() => setIsWorkersModalOpen(false)}
         />
       )}
+
+      {/* Unified KarSync Print Preview Modal (Attendance Report) */}
+      <PrintPreviewModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={language === 'fa' ? 'گزارش کارکرد پرسنل' : language === 'ku' ? 'ڕاپۆرتی کارکردی کارمەندان' : 'Attendance Report'}
+        defaultPaperSize="A4"
+        defaultOrientation="landscape"
+        renderDocument={(effectivePrefs) => {
+          const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+          const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+          const currencyUnit = getCurrencySymbol(currency, language);
+          const workerLookup = new Map((workers || []).map((w) => [String(w.id), w]));
+
+          let totalFull = 0;
+          let totalHalf = 0;
+          let totalOt = 0;
+          let grandTotal = 0;
+          const byWorker = new Map();
+
+          (filteredLogs || []).forEach((log) => {
+            const wid = String(log.workerId || '');
+            const w = workerLookup.get(wid);
+            if (!byWorker.has(wid)) {
+              byWorker.set(wid, {
+                id: wid,
+                name: w?.name || '—',
+                role: w?.role || '—',
+                fullDays: 0,
+                halfDays: 0,
+                otHours: 0,
+                totalPay: 0
+              });
+            }
+            const agg = byWorker.get(wid);
+            if (log.type === 'half') {
+              agg.halfDays += 1;
+              totalHalf += 1;
+            } else if (log.type === 'hourly') {
+              // hourly only
+            } else {
+              agg.fullDays += 1;
+              totalFull += 1;
+            }
+            const ot = Number(log.overtimeHours) || 0;
+            const pay = Number(log.totalDayPay) || 0;
+            agg.otHours += ot;
+            agg.totalPay += pay;
+            totalOt += ot;
+            grandTotal += pay;
+          });
+
+          const isSummaryMode = reportFormat === 'summary';
+          const shiftTypeLabel = (type) => {
+            if (type === 'half') return language === 'fa' ? 'نیم‌روز' : language === 'ku' ? 'نیو‌ڕۆژ' : 'Half Day';
+            if (type === 'hourly') return language === 'fa' ? 'ساعتی' : language === 'ku' ? 'کاتژمێری' : 'Hourly';
+            return language === 'fa' ? 'کامل' : language === 'ku' ? 'تەواو' : 'Full Day';
+          };
+
+          const summaryRows = Array.from(byWorker.values()).map((r, idx) => ({
+            id: r.id || idx,
+            idx: String(idx + 1),
+            name: r.name,
+            role: r.role,
+            fullDays: String(r.fullDays),
+            halfDays: String(r.halfDays),
+            otHours: formatHoursDigital(r.otHours),
+            totalPay: formatAmount(r.totalPay, currency),
+            tone: 'accent'
+          }));
+
+          const detailRows = (filteredLogs || []).map((log, idx) => {
+            const w = workerLookup.get(String(log.workerId || ''));
+            return {
+              id: log.id || idx,
+              idx: String(idx + 1),
+              date: log.date ? formatDateDisplay(log.date, calendarType, numberFormat) : '—',
+              name: w?.name || '—',
+              type: shiftTypeLabel(log.type),
+              otHours: Number(log.overtimeHours) > 0 ? formatHoursDigital(Number(log.overtimeHours)) : '—',
+              totalPay: formatAmount(Number(log.totalDayPay) || 0, currency),
+              tone: 'accent'
+            };
+          });
+
+          const uniqueWorkerCount = byWorker.size;
+          const workerMetaLabel = uniqueWorkerCount === 1
+            ? Array.from(byWorker.values())[0]?.name
+            : (language === 'fa' ? `${uniqueWorkerCount} نفر` : language === 'ku' ? `${uniqueWorkerCount} کەس` : `${uniqueWorkerCount} workers`);
+
+          return (
+            <PrintDocument
+              language={language}
+              paperSize={effectivePrefs.paperSize}
+              orientation={effectivePrefs.orientation}
+              colorMode={effectivePrefs.colorMode}
+            >
+              <div>
+                <PrintHeader
+                  language={language}
+                  companyName="KarSync"
+                  projectName={currentProject?.name || ''}
+                  title={
+                    isSummaryMode
+                      ? (language === 'fa' ? 'گزارش و بیلان جامع کارکرد پرسنل' : language === 'ku' ? 'ڕاپۆرت و بیلانی گشتی کارکرد' : 'Attendance Summary Report')
+                      : (language === 'fa' ? 'ریز گزارش کارکرد روزانه پرسنل' : language === 'ku' ? 'وردەکاری کارکردی ڕۆژانە' : 'Detailed Attendance Report')
+                  }
+                  dateText={dateStr}
+                  qrValue={`KARSYNC-ATT-${currentProject?.id || ''}-${dateStr}`}
+                  showLogo={effectivePrefs.showLogo}
+                  showQr={effectivePrefs.showQr}
+                  colorMode={effectivePrefs.colorMode}
+                  paperSize={effectivePrefs.paperSize}
+                />
+                <PrintMetaGrid
+                  columns={3}
+                  items={[
+                    { key: 'workers', label: language === 'fa' ? 'پرسنل' : language === 'ku' ? 'کارمەند' : 'Personnel', value: workerMetaLabel },
+                    { key: 'records', label: language === 'fa' ? 'تعداد رکورد' : language === 'ku' ? 'ژمارەی تۆمار' : 'Records', value: String((filteredLogs || []).length), mono: true },
+                    { key: 'mode', label: language === 'fa' ? 'نوع گزارش' : language === 'ku' ? 'جۆری ڕاپۆرت' : 'Format', value: isSummaryMode ? (language === 'fa' ? 'خلاصه پرسنل' : language === 'ku' ? 'پوختە' : 'Summary') : (language === 'fa' ? 'ریز روزانه' : language === 'ku' ? 'وردەکاری' : 'Detailed') }
+                  ]}
+                />
+                <PrintSummaryStrip
+                  colorMode={effectivePrefs.colorMode}
+                  items={[
+                    { key: 'full', label: language === 'fa' ? 'روز کامل' : language === 'ku' ? 'ڕۆژی تەواو' : 'Full Days', value: String(totalFull), tone: 'accent' },
+                    { key: 'half', label: language === 'fa' ? 'نیم‌روز' : language === 'ku' ? 'نیو‌ڕۆژ' : 'Half Days', value: String(totalHalf) },
+                    { key: 'ot', label: language === 'fa' ? 'اضافه‌کاری' : language === 'ku' ? 'زیادەکار' : 'Overtime', value: formatHoursDigital(totalOt) },
+                    { key: 'pay', label: language === 'fa' ? 'مجموع دستمزد' : language === 'ku' ? 'کۆی گشتی کرێ' : 'Total Wages', value: formatAmount(grandTotal, currency), unit: currencyUnit, tone: 'inflow' }
+                  ]}
+                />
+                {isSummaryMode ? (
+                  <PrintTable
+                    colorMode={effectivePrefs.colorMode}
+                    compact={effectivePrefs.paperSize === 'A5'}
+                    columns={[
+                      { key: 'idx', label: '#', width: '36px', align: 'center', mono: true },
+                      { key: 'name', label: language === 'fa' ? 'نام پرسنل' : language === 'ku' ? 'ناوی کارمەند' : 'Worker' },
+                      { key: 'role', label: language === 'fa' ? 'سمت / رسته' : language === 'ku' ? 'پۆست' : 'Role', width: '115px' },
+                      { key: 'fullDays', label: language === 'fa' ? 'کامل' : language === 'ku' ? 'تەواو' : 'Full', width: '60px', align: 'center', mono: true },
+                      { key: 'halfDays', label: language === 'fa' ? 'نیم‌روز' : language === 'ku' ? 'نیو‌ڕۆژ' : 'Half', width: '60px', align: 'center', mono: true },
+                      { key: 'otHours', label: language === 'fa' ? 'اضافه‌کاری' : language === 'ku' ? 'زیادەکار' : 'OT', width: '75px', align: 'center', mono: true },
+                      { key: 'totalPay', label: language === 'fa' ? 'جمع دستمزد' : language === 'ku' ? 'کۆی کرێ' : 'Total Pay', width: '125px', align: 'end', mono: true }
+                    ]}
+                    rows={summaryRows}
+                  />
+                ) : (
+                  <PrintTable
+                    colorMode={effectivePrefs.colorMode}
+                    compact={effectivePrefs.paperSize === 'A5'}
+                    columns={[
+                      { key: 'idx', label: '#', width: '36px', align: 'center', mono: true },
+                      { key: 'date', label: language === 'fa' ? 'تاریخ' : language === 'ku' ? 'بەروار' : 'Date', width: '95px', mono: true },
+                      { key: 'name', label: language === 'fa' ? 'نام پرسنل' : language === 'ku' ? 'ناوی کارمەند' : 'Worker' },
+                      { key: 'type', label: language === 'fa' ? 'نوع شیفت' : language === 'ku' ? 'جۆری شیفت' : 'Shift', width: '85px', align: 'center' },
+                      { key: 'otHours', label: language === 'fa' ? 'اضافه‌کاری' : language === 'ku' ? 'زیادەکار' : 'OT', width: '75px', align: 'center', mono: true },
+                      { key: 'totalPay', label: language === 'fa' ? 'مبلغ روز' : language === 'ku' ? 'کرێی ڕۆژ' : 'Day Pay', width: '120px', align: 'end', mono: true }
+                    ]}
+                    rows={detailRows}
+                  />
+                )}
+              </div>
+              <div>
+                <PrintSignatures
+                  language={language}
+                  preset="report"
+                  showSignatures={effectivePrefs.showSignatures}
+                />
+                <PrintFooter
+                  language={language}
+                  printedAtText={nowStr}
+                  showFooter={effectivePrefs.showFooter}
+                />
+              </div>
+            </PrintDocument>
+          );
+        }}
+      />
 
     </div>
   );
