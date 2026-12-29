@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { translations } from './translations';
 import { db } from '../db/db';
+import { saveUserPreferencePatch, USER_PREFS_EVENT } from '../services/userPreferencesSync';
 
 const LanguageContext = createContext();
 

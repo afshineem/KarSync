@@ -3,6 +3,12 @@ import { db, withImmutabilityBypass, wipeAllLocalData } from '../db/db';
 import { supabase, pushWorkerMetadataLive, isRpcUnavailableError, LEGACY_OWNER_UUID } from '../services/realtimeSync';
 import { pullAllFromSupabase } from '../services/syncService';
 import {
+  pullAndApplyUserPreferences,
+  saveUserPreferencePatch,
+  setPreferencesActiveUser,
+  USER_PREFS_EVENT
+} from '../services/userPreferencesSync';
+import {
   readAccessTokenFromUrl,
   clearAccessTokenFromUrl,
   loginWithAccessToken,
