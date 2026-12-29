@@ -21,6 +21,16 @@ import {
 import { useAccounting } from '../../hooks/useAccounting';
 import { useAuth } from '../../context/AuthContext';
 import { LiquidGlassModal } from '../ui/LiquidGlassModal';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from '../print';
 import { 
   CreditCard, 
   Coins, 
@@ -469,6 +479,7 @@ export function AccountSubsidiaryLedgerModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [projectScopeFilter, setProjectScopeFilter] = useState('all'); // 'all' | 'current'
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   // استیت سورت زمانی دوطرفه: پیش‌فرض جدیدترین در بالا
   const [sortDirection, setSortDirection] = useState('desc');
@@ -1175,10 +1186,9 @@ export function AccountSubsidiaryLedgerModal({
     XLSX.writeFile(workbook, fileName);
   }, [displayedTransactions, initialBalance, entityData, effectiveCurrency, isWorker, sortDirection, txt, getTransactionCounterparty, getSettlementBreakdownPlainText, language, numberFormat, calendarType]);
 
-  // پرینت اختصاصی جدول معین
+  // پرینت یکپارچه کارسینک دفتر معین
   const handlePrint = useCallback(() => {
-    document.body.classList.add('is-printing-subsidiary-ledger');
-    window.print();
+    setIsPrintOpen(true);
   }, []);
 
   useEffect(() => {
@@ -1355,6 +1365,7 @@ export function AccountSubsidiaryLedgerModal({
   );
 
   return (
+    <>
     <LiquidGlassModal
       isOpen={isOpen}
       onClose={onClose}
@@ -2151,6 +2162,131 @@ export function AccountSubsidiaryLedgerModal({
           </div>
         </div>
     </LiquidGlassModal>
+
+    <PrintPreviewModal
+      isOpen={isPrintOpen}
+      onClose={() => setIsPrintOpen(false)}
+      title={entityData?.name ? `${language === 'fa' ? 'دفتر معین' : language === 'ku' ? 'دەفتەری مەعین' : 'Subsidiary Ledger'} — ${entityData.name}` : (language === 'fa' ? 'دفتر معین' : language === 'ku' ? 'دەفتەری مەعین' : 'Subsidiary Ledger')}
+      defaultPaperSize="A4"
+      defaultOrientation="landscape"
+      renderDocument={(effectivePrefs) => {
+        const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+        const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+        const currencyUnit = getCurrencySymbol(effectiveCurrency, language);
+        const rows = [];
+        if (!isWorker && initialBalance > 0 && sortDirection === 'asc') {
+          rows.push({
+            id: 'opening-asc',
+            idx: '★',
+            date: '—',
+            voucher: '—',
+            desc: txt.openingDesc || (language === 'fa' ? 'مانده افتتاحیه' : language === 'ku' ? 'باڵانسی دەستپێک' : 'Opening Balance'),
+            inflow: formatAmount(initialBalance, effectiveCurrency),
+            outflow: '—',
+            balance: formatAmount(initialBalance, effectiveCurrency),
+            inflowTone: 'inflow'
+          });
+        }
+        displayedTransactions.forEach((tx, idx) => {
+          const bdText = getSettlementBreakdownPlainText(tx);
+          const fullDesc = [tx.description || '', bdText ? `(${bdText})` : ''].filter(Boolean).join(' ') || '—';
+          const isOutflowLike = tx.type === 'outflow' || (tx.type === 'loan_repayment' && tx.loanRepaymentSource !== 'direct_cash');
+          rows.push({
+            id: tx.id || idx,
+            idx: String(idx + 1),
+            date: formatDateDisplay(tx.rawDate || tx.date, language, numberFormat, calendarType),
+            voucher: tx.voucherNumber || '—',
+            desc: fullDesc,
+            inflow: tx.type === 'inflow' ? `+ ${formatAmount(tx.amount, effectiveCurrency)}` : '—',
+            outflow: isOutflowLike ? `- ${formatAmount(tx.amount, effectiveCurrency)}` : '—',
+            balance: formatAmount(tx.runningBalance ?? 0, effectiveCurrency),
+            inflowTone: tx.type === 'inflow' ? 'inflow' : '',
+            outflowTone: isOutflowLike ? 'outflow' : ''
+          });
+        });
+        if (!isWorker && initialBalance > 0 && sortDirection === 'desc') {
+          rows.push({
+            id: 'opening-desc',
+            idx: '★',
+            date: '—',
+            voucher: '—',
+            desc: txt.openingDesc || (language === 'fa' ? 'مانده افتتاحیه' : language === 'ku' ? 'باڵانسی دەستپێک' : 'Opening Balance'),
+            inflow: formatAmount(initialBalance, effectiveCurrency),
+            outflow: '—',
+            balance: formatAmount(initialBalance, effectiveCurrency),
+            inflowTone: 'inflow'
+          });
+        }
+
+        return (
+          <PrintDocument
+            language={language}
+            paperSize={effectivePrefs.paperSize}
+            orientation={effectivePrefs.orientation}
+            colorMode={effectivePrefs.colorMode}
+          >
+            <div>
+              <PrintHeader
+                language={language}
+                companyName="KarSync"
+                projectName={currentProject?.name || ''}
+                title={language === 'fa' ? 'دفتر معین گردش حساب' : language === 'ku' ? 'دەفتەری مەعینی حیساب' : 'Account Subsidiary Ledger'}
+                subtitle={entityData?.name || ''}
+                dateText={dateStr}
+                qrValue={`KARSYNC-LDG-${entityData?.id || ''}-${dateStr}`}
+                showLogo={effectivePrefs.showLogo}
+                showQr={effectivePrefs.showQr}
+                colorMode={effectivePrefs.colorMode}
+                paperSize={effectivePrefs.paperSize}
+              />
+              <PrintMetaGrid
+                columns={3}
+                items={[
+                  { key: 'name', label: language === 'fa' ? 'نام حساب / شخص' : language === 'ku' ? 'ناوی حیساب / کەس' : 'Account / Entity', value: entityData?.name || '—' },
+                  { key: 'count', label: language === 'fa' ? 'تعداد گردش' : language === 'ku' ? 'ژمارەی مامەڵە' : 'Transactions', value: String(displayedTransactions.length), mono: true },
+                  { key: 'cur', label: language === 'fa' ? 'واحد پول' : language === 'ku' ? 'دراو' : 'Currency', value: currencyUnit }
+                ]}
+              />
+              <PrintSummaryStrip
+                colorMode={effectivePrefs.colorMode}
+                items={[
+                  { key: 'in', label: language === 'fa' ? 'جمع وارده (+)' : language === 'ku' ? 'کۆی هاتوو (+)' : 'Total Inflow', value: `+ ${formatAmount(columnTotals.sumInflow, effectiveCurrency)}`, unit: currencyUnit, tone: 'inflow' },
+                  { key: 'out', label: language === 'fa' ? 'جمع صادره (-)' : language === 'ku' ? 'کۆی دەرچوو (-)' : 'Total Outflow', value: `- ${formatAmount(columnTotals.sumOutflow, effectiveCurrency)}`, unit: currencyUnit, tone: 'outflow' },
+                  { key: 'net', label: language === 'fa' ? 'مانده دوره' : language === 'ku' ? 'باڵانسی ماوە' : 'Net Balance', value: formatAmount(columnTotals.net, effectiveCurrency), unit: currencyUnit, tone: 'accent' }
+                ]}
+              />
+              <PrintTable
+                colorMode={effectivePrefs.colorMode}
+                compact={effectivePrefs.paperSize === 'A5'}
+                columns={[
+                  { key: 'idx', label: '#', width: '36px', align: 'center', mono: true },
+                  { key: 'date', label: language === 'fa' ? 'تاریخ' : language === 'ku' ? 'بەروار' : 'Date', width: '85px', mono: true },
+                  { key: 'voucher', label: language === 'fa' ? 'شماره سند' : language === 'ku' ? 'بەڵگە' : 'Voucher', width: '80px', align: 'center', mono: true },
+                  { key: 'desc', label: language === 'fa' ? 'شرح عملیات' : language === 'ku' ? 'وردەکاری' : 'Description' },
+                  { key: 'inflow', label: language === 'fa' ? 'وارده (+)' : language === 'ku' ? 'هاتوو (+)' : 'Inflow', width: '105px', align: 'end', mono: true, toneKey: 'inflowTone' },
+                  { key: 'outflow', label: language === 'fa' ? 'صادره (-)' : language === 'ku' ? 'دەرچوو (-)' : 'Outflow', width: '105px', align: 'end', mono: true, toneKey: 'outflowTone' },
+                  { key: 'balance', label: language === 'fa' ? 'مانده' : language === 'ku' ? 'باڵانس' : 'Balance', width: '105px', align: 'end', mono: true }
+                ]}
+                rows={rows}
+              />
+            </div>
+            <div>
+              <PrintSignatures
+                language={language}
+                preset="report"
+                showSignatures={effectivePrefs.showSignatures}
+              />
+              <PrintFooter
+                language={language}
+                printedAtText={nowStr}
+                showFooter={effectivePrefs.showFooter}
+              />
+            </div>
+          </PrintDocument>
+        );
+      }}
+    />
+    </>
   );
 }
 

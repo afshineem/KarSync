@@ -9,6 +9,15 @@ import { formatAmount, formatCurrency, getCurrencySymbol, getTodayDateString, fo
 import { numberToWords } from '../../utils/numberToWords';
 import { promoteVoucherToPermanent } from '../../services/voucherNumberService';
 import { resolveTransactionCoding } from '../../services/chartOfAccountsService';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintSignatures,
+  PrintFooter
+} from '../print';
 import { 
   pushPaymentsLive, 
   pushLoansLive, 
@@ -414,6 +423,7 @@ export function VoucherDetailModal({
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   // Stepper / Sibling Navigation state
   const [allProjectVouchers, setAllProjectVouchers] = useState([]);
@@ -1026,9 +1036,9 @@ export function VoucherDetailModal({
     }
   }, [itemData, activeItem, onClose]);
 
-  // Trigger standard print
+  // Trigger unified KarSync print preview
   const handlePrint = () => {
-    window.print();
+    setIsPrintOpen(true);
   };
 
   if (!isOpen) return null;
@@ -1928,6 +1938,113 @@ export function VoucherDetailModal({
         </div>
 
       </div>
+
+      {/* Unified KarSync Print Preview Modal */}
+      {itemData && (
+        <PrintPreviewModal
+          isOpen={isPrintOpen}
+          onClose={() => setIsPrintOpen(false)}
+          title={itemData.title || (language === 'ku' ? 'بەڵگەی حیسابداری' : language === 'en' ? 'Accounting Voucher' : 'سند حسابداری')}
+          defaultPaperSize="A4"
+          defaultOrientation="portrait"
+          renderDocument={(effectivePrefs) => {
+            const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+            const dateStr = itemData.date ? formatDateDisplay(itemData.date, calendarType, numberFormat) : nowStr.slice(0, 10).replace(/-/g, '/');
+            const isIncome = itemData.type === 'income' || itemData.type === 'deposit' || itemData.type === 'treasury_income';
+            const isExpense = itemData.type === 'expense' || itemData.type === 'payment' || itemData.type === 'advance' || itemData.type === 'settlement';
+            const amtTone = isIncome ? 'inflow' : isExpense ? 'outflow' : 'accent';
+            const currencyUnit = getCurrencySymbol(currency, language);
+            const amountWords = typeof numberToWords === 'function' ? numberToWords(Math.abs(Number(itemData.amount) || 0), language) : '';
+            const statusText = itemData.isDraft
+              ? (language === 'ku' ? 'چاوەڕوانی پەسەندکردن' : language === 'en' ? 'Pending Approval' : 'پیش‌نویس / در انتظار تایید')
+              : (language === 'ku' ? 'پەسەندکراوی فەرمی' : language === 'en' ? 'Approved' : 'تایید نهایی');
+
+            return (
+              <PrintDocument
+                language={language}
+                paperSize={effectivePrefs.paperSize}
+                orientation={effectivePrefs.orientation}
+                colorMode={effectivePrefs.colorMode}
+              >
+                <div>
+                  <PrintHeader
+                    language={language}
+                    companyName="KarSync"
+                    projectName={currentProject?.name || ''}
+                    title={itemData.title || (language === 'ku' ? 'بەڵگەی حیسابداری' : language === 'en' ? 'Accounting Voucher' : 'سند رسمی حسابداری')}
+                    subtitle={itemData.categoryLabel || ''}
+                    docNumber={itemData.voucherNumber || activeVoucherNumber || ''}
+                    dateText={dateStr}
+                    issuerName={itemData.registeredBy || user?.name || ''}
+                    qrValue={`KARSYNC-VCH-${itemData.voucherNumber || activeVoucherNumber || ''}`}
+                    showLogo={effectivePrefs.showLogo}
+                    showQr={effectivePrefs.showQr}
+                    colorMode={effectivePrefs.colorMode}
+                    paperSize={effectivePrefs.paperSize}
+                  />
+                  <PrintSummaryStrip
+                    colorMode={effectivePrefs.colorMode}
+                    items={[
+                      {
+                        key: 'amt',
+                        label: language === 'ku' ? 'بڕی بەڵگە' : language === 'en' ? 'Voucher Amount' : 'مبلغ کل سند',
+                        value: `${isIncome ? '+ ' : isExpense ? '- ' : ''}${formatAmount(Math.abs(Number(itemData.amount) || 0), currency)}`,
+                        unit: currencyUnit,
+                        tone: amtTone
+                      },
+                      {
+                        key: 'status',
+                        label: language === 'ku' ? 'دۆخی بەڵگە' : language === 'en' ? 'Status' : 'وضعیت سند',
+                        value: statusText,
+                        tone: 'accent'
+                      }
+                    ]}
+                  />
+                  {amountWords && (
+                    <div className="ks-print-keep-together mb-3 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/60 text-[10.5px]">
+                      <span className="text-slate-500 font-semibold">
+                        {language === 'ku' ? 'بڕ بە پیت: ' : language === 'en' ? 'Amount in words: ' : 'مبلغ به حروف: '}
+                      </span>
+                      <span className="font-bold text-slate-900">{amountWords} {currencyUnit}</span>
+                    </div>
+                  )}
+                  <PrintMetaGrid
+                    columns={3}
+                    items={[
+                      { key: 'party', label: language === 'ku' ? 'لایەنی حیساب' : language === 'en' ? 'Counterparty' : 'طرف حساب / ذینفع', value: itemData.counterpartyName || '—' },
+                      { key: 'acc', label: language === 'ku' ? 'حیساب / خەزێنە' : language === 'en' ? 'Account / Cashbox' : 'حساب / صندوق', value: itemData.accountName || '—' },
+                      { key: 'cat', label: language === 'ku' ? 'سەردێڕ' : language === 'en' ? 'Category' : 'سرفصل / کدینگ', value: [itemData.categoryCode, itemData.categoryLabel].filter(Boolean).join(' • ') || '—' },
+                      { key: 'cc', label: language === 'ku' ? 'ناوەندی تێچوو' : language === 'en' ? 'Cost Center' : 'مرکز هزینه', value: itemData.costCenter || '—' },
+                      { key: 'ref', label: language === 'ku' ? 'کۆدی بانک / چەک' : language === 'en' ? 'Bank / Cheque Ref' : 'شماره مرجع / چک', value: itemData.chequeNumber || itemData.bankTrackingCode || itemData.bankDocumentNumber || '—', mono: true },
+                      { key: 'app', label: language === 'ku' ? 'پەسەندکار' : language === 'en' ? 'Approved By' : 'تاییدکننده', value: itemData.approvedBy || '—' }
+                    ]}
+                  />
+                  {itemData.description && (
+                    <div className="ks-print-keep-together mb-3 p-3 rounded-xl border border-slate-200 bg-white text-[10.5px] leading-relaxed">
+                      <div className="text-[9.5px] font-semibold text-slate-500 mb-1">
+                        {language === 'ku' ? 'وردەکاری و تێبینی بەڵگە' : language === 'en' ? 'Voucher Description' : 'شرح عملیات و مستندات'}
+                      </div>
+                      <div className="text-slate-900 whitespace-pre-wrap">{itemData.description}</div>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <PrintSignatures
+                    language={language}
+                    preset="voucher"
+                    showSignatures={effectivePrefs.showSignatures}
+                  />
+                  <PrintFooter
+                    language={language}
+                    printedAtText={nowStr}
+                    showFooter={effectivePrefs.showFooter}
+                  />
+                </div>
+              </PrintDocument>
+            );
+          }}
+        />
+      )}
 
     </div>,
     document.body

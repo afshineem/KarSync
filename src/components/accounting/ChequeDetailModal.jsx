@@ -28,6 +28,15 @@ import {
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintSignatures,
+  PrintFooter
+} from '../print';
 
 export function ChequeDetailModal({
   isOpen,
@@ -56,6 +65,7 @@ export function ChequeDetailModal({
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   // Fetch accounts and counterparties
   const financialAccounts = useLiveQuery(
@@ -181,7 +191,7 @@ export function ChequeDetailModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    setIsPrintOpen(true);
   };
 
   return (
@@ -677,6 +687,117 @@ export function ChequeDetailModal({
         </div>
 
       </div>
+
+      {/* Unified KarSync Print Preview Modal */}
+      <PrintPreviewModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={lang === 'fa' ? 'شناسنامه برگه چک' : lang === 'ku' ? 'وردەکاری چەک' : 'Cheque Voucher Slip'}
+        defaultPaperSize="A5"
+        defaultOrientation="landscape"
+        renderDocument={(effectivePrefs) => {
+          const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+          const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+          const statusLabel = isCleared
+            ? (lang === 'fa' ? 'وصول‌شده' : lang === 'ku' ? 'پاکتاوکراو' : 'Cleared')
+            : isBounced
+            ? (lang === 'fa' ? 'برگشت‌خورده' : lang === 'ku' ? 'گەڕاوە' : 'Bounced')
+            : isEndorsed
+            ? (lang === 'fa' ? 'واگذارشده به غیر' : lang === 'ku' ? 'دراو بە کەسی تر' : 'Endorsed')
+            : isVoid
+            ? (lang === 'fa' ? 'باطل‌شده' : lang === 'ku' ? 'هەڵوەشاوە' : 'Void')
+            : (isOutward
+              ? (lang === 'fa' ? 'صادرشده (در انتظار پاس شدن)' : lang === 'ku' ? 'دەرکراو (چاوەڕوان)' : 'Issued (Pending)')
+              : (lang === 'fa' ? 'نزد صندوق (در جریان وصول)' : lang === 'ku' ? 'لە سندوقدا' : 'In Hand (Pending)'));
+          const typeLabel = isOutward
+            ? (lang === 'fa' ? 'چک پرداختی' : lang === 'ku' ? 'چەکی دەرکراو' : 'Outward Cheque')
+            : (lang === 'fa' ? 'چک دریافتی' : lang === 'ku' ? 'چەکی وەرگیراو' : 'Inward Cheque');
+          const amountWords = typeof numberToWords === 'function' ? numberToWords(cheque.amount || 0, lang) : '';
+
+          return (
+            <PrintDocument
+              language={lang}
+              paperSize={effectivePrefs.paperSize}
+              orientation={effectivePrefs.orientation}
+              colorMode={effectivePrefs.colorMode}
+            >
+              <div>
+                <PrintHeader
+                  language={lang}
+                  companyName="KarSync"
+                  title={lang === 'fa' ? 'رسید و شناسنامه برگه چک' : lang === 'ku' ? 'پسوولە و وردەکاری چەک' : 'Cheque Voucher Receipt'}
+                  subtitle={typeLabel}
+                  docNumber={cheque.voucherNumber || cheque.chequeNumber || ''}
+                  dateText={dateStr}
+                  issuerName={user?.name || ''}
+                  qrValue={`KARSYNC-CHQ-${cheque.chequeNumber || cheque.id}`}
+                  showLogo={effectivePrefs.showLogo}
+                  showQr={effectivePrefs.showQr}
+                  colorMode={effectivePrefs.colorMode}
+                  paperSize={effectivePrefs.paperSize}
+                />
+                <PrintSummaryStrip
+                  colorMode={effectivePrefs.colorMode}
+                  items={[
+                    {
+                      key: 'amt',
+                      label: lang === 'fa' ? 'مبلغ چک' : lang === 'ku' ? 'بڕی چەک' : 'Cheque Amount',
+                      value: formatAmount(cheque.amount || 0, currency),
+                      unit: currency,
+                      tone: isOutward ? 'outflow' : 'inflow'
+                    },
+                    {
+                      key: 'status',
+                      label: lang === 'fa' ? 'وضعیت' : lang === 'ku' ? 'دۆخ' : 'Status',
+                      value: statusLabel,
+                      tone: 'accent'
+                    }
+                  ]}
+                />
+                {amountWords && (
+                  <div className="ks-print-keep-together mb-3 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/60 text-[10.5px]">
+                    <span className="text-slate-500 font-semibold">
+                      {lang === 'fa' ? 'مبلغ به حروف: ' : lang === 'ku' ? 'بڕ بە پیت: ' : 'Amount in words: '}
+                    </span>
+                    <span className="font-bold text-slate-900">{amountWords}</span>
+                  </div>
+                )}
+                <PrintMetaGrid
+                  columns={3}
+                  items={[
+                    { key: 'num', label: lang === 'fa' ? 'شماره چک' : lang === 'ku' ? 'ژمارەی چەک' : 'Cheque No.', value: cheque.chequeNumber || '—', mono: true },
+                    { key: 'bank', label: lang === 'fa' ? 'بانک / شعبه' : lang === 'ku' ? 'بانک / لق' : 'Bank / Branch', value: [cheque.bankName, cheque.branchName].filter(Boolean).join(' - ') || '—' },
+                    { key: 'party', label: lang === 'fa' ? 'طرف حساب / دارنده' : lang === 'ku' ? 'لایەنی حیساب' : 'Counterparty', value: cheque.counterpartyName || cheque.drawerName || cheque.payeeName || '—' },
+                    { key: 'issue', label: lang === 'fa' ? 'تاریخ صدور' : lang === 'ku' ? 'بەرواری دەرکردن' : 'Issue Date', value: cheque.issueDate ? formatDateDisplay(cheque.issueDate, calendarType, numberFormat) : '—', mono: true },
+                    { key: 'due', label: lang === 'fa' ? 'تاریخ سررسید' : lang === 'ku' ? 'بەرواری بەسەرچوون' : 'Due Date', value: cheque.dueDate ? formatDateDisplay(cheque.dueDate, calendarType, numberFormat) : '—', mono: true },
+                    { key: 'sayadi', label: lang === 'fa' ? 'کد صیادی / مرجع' : lang === 'ku' ? 'کۆدی سەرچاوە' : 'Reference ID', value: cheque.sayadiId || cheque.trackingCode || '—', mono: true }
+                  ]}
+                />
+                {cheque.notes && (
+                  <div className="ks-print-keep-together mb-3 px-3 py-2 rounded-xl border border-slate-200 bg-white text-[10.5px]">
+                    <span className="text-slate-500 font-semibold">
+                      {lang === 'fa' ? 'توضیحات: ' : lang === 'ku' ? 'تێبینی: ' : 'Notes: '}
+                    </span>
+                    <span className="text-slate-800">{cheque.notes}</span>
+                  </div>
+                )}
+              </div>
+              <div>
+                <PrintSignatures
+                  language={lang}
+                  preset="voucher"
+                  showSignatures={effectivePrefs.showSignatures}
+                />
+                <PrintFooter
+                  language={lang}
+                  printedAtText={nowStr}
+                  showFooter={effectivePrefs.showFooter}
+                />
+              </div>
+            </PrintDocument>
+          );
+        }}
+      />
     </div>
   );
 }

@@ -18,6 +18,16 @@ import AddContractAmendmentModal from './AddContractAmendmentModal';
 import ContractSettlementPaymentModal from './ContractSettlementPaymentModal';
 import { LiquidGlassModal } from '../ui/LiquidGlassModal';
 import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from '../print';
+import {
   X,
   FileSignature,
   Calendar,
@@ -73,6 +83,7 @@ export default function ContractDetailModal({
   const [isAmendmentModalOpen, setIsAmendmentModalOpen] = useState(false);
   const [payingSettlement, setPayingSettlement] = useState(null);
   const [expandedHistorySettlementId, setExpandedHistorySettlementId] = useState(null);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   // Live contract query so amendments and settlements update seamlessly
   const liveContract = useLiveQuery(
@@ -121,7 +132,7 @@ export default function ContractDetailModal({
   const isArchived = Boolean(contract.isArchived);
 
   const handlePrint = () => {
-    window.print();
+    setIsPrintOpen(true);
   };
 
   const handleToggleArchive = async () => {
@@ -1128,6 +1139,134 @@ export default function ContractDetailModal({
           }}
         />
       )}
+
+      {/* Unified KarSync Print Preview Modal */}
+      <PrintPreviewModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={contract.title || (language === 'ku' ? 'گرێبەست' : language === 'en' ? 'Contract Summary' : 'خلاصه قرارداد')}
+        defaultPaperSize="A4"
+        defaultOrientation="portrait"
+        renderDocument={(effectivePrefs) => {
+          const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+          const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+          const statusTxt = isCompleted
+            ? (language === 'ku' ? 'تەواوکراو' : language === 'en' ? 'Completed' : 'خاتمه‌یافته')
+            : isActive
+            ? (language === 'ku' ? 'چالاک' : language === 'en' ? 'Active' : 'فعال')
+            : (contract.status || '—');
+          const itemsRows = Array.isArray(contract.items)
+            ? contract.items.map((it, idx) => ({
+                id: it.id || idx,
+                title: it.title || it.description || it.name || '—',
+                unit: it.unit || '—',
+                qty: it.quantity ?? it.estimatedQuantity ?? '—',
+                price: it.unitPrice != null ? formatAmount(it.unitPrice, currency) : '—',
+                total: it.totalPrice != null ? formatAmount(it.totalPrice, currency) : (it.amount != null ? formatAmount(it.amount, currency) : '—')
+              }))
+            : [];
+          const settlementsRows = Array.isArray(contract.settlements)
+            ? contract.settlements.map((s, idx) => ({
+                id: s.id || idx,
+                date: s.date ? formatDateDisplay(s.date, calendarType, numberFormat) : '—',
+                title: s.title || s.notes || (language === 'ku' ? `صورت‌وەزعییەت ${idx + 1}` : language === 'en' ? `Settlement #${idx + 1}` : `صورت‌وضعیت ${idx + 1}`),
+                amount: formatAmount(s.netPayable ?? s.grossAmount ?? s.amount ?? 0, currency),
+                tone: 'outflow'
+              }))
+            : [];
+
+          return (
+            <PrintDocument
+              language={language}
+              paperSize={effectivePrefs.paperSize}
+              orientation={effectivePrefs.orientation}
+              colorMode={effectivePrefs.colorMode}
+            >
+              <div>
+                <PrintHeader
+                  language={language}
+                  companyName="KarSync"
+                  projectName={currentProject?.name || ''}
+                  title={contract.title || (language === 'ku' ? 'گرێبەستی کار' : language === 'en' ? 'Contract Summary' : 'برگ مشخصات و وضعیت قرارداد')}
+                  subtitle={contract.counterpartyName || ''}
+                  docNumber={contract.contractNumber || String(contract.id || '')}
+                  dateText={dateStr}
+                  qrValue={`KARSYNC-CTR-${contract.contractNumber || contract.id}`}
+                  showLogo={effectivePrefs.showLogo}
+                  showQr={effectivePrefs.showQr}
+                  colorMode={effectivePrefs.colorMode}
+                  paperSize={effectivePrefs.paperSize}
+                />
+                <PrintMetaGrid
+                  columns={3}
+                  items={[
+                    { key: 'cp', label: language === 'ku' ? 'پەیمانکار / لایەنی گرێبەست' : language === 'en' ? 'Contractor / Party' : 'طرف قرارداد', value: contract.counterpartyName || '—' },
+                    { key: 'st', label: language === 'ku' ? 'دۆخ' : language === 'en' ? 'Status' : 'وضعیت', value: statusTxt },
+                    { key: 'start', label: language === 'ku' ? 'بەرواری دەستپێک' : language === 'en' ? 'Start Date' : 'تاریخ شروع', value: contract.startDate ? formatDateDisplay(contract.startDate, calendarType, numberFormat) : '—', mono: true },
+                    { key: 'end', label: language === 'ku' ? 'بەرواری کۆتایی' : language === 'en' ? 'Estimated End' : 'پایان برآوردی', value: contract.estimatedEndDate ? formatDateDisplay(contract.estimatedEndDate, calendarType, numberFormat) : '—', mono: true },
+                    { key: 'pen', label: language === 'ku' ? 'سزای دواکەوتنی ڕۆژانە' : language === 'en' ? 'Delay Penalty / Day' : 'جریمه تأخیر روزانه', value: contract.delayPenaltyPerDay ? formatCurrency(contract.delayPenaltyPerDay, currency, language) : '—', mono: true },
+                    { key: 'type', label: language === 'ku' ? 'جۆری گرێبەست' : language === 'en' ? 'Contract Type' : 'نوع قرارداد', value: contract.type || '—' }
+                  ]}
+                />
+                <PrintSummaryStrip
+                  colorMode={effectivePrefs.colorMode}
+                  items={[
+                    { key: 'est', label: language === 'ku' ? 'کۆی برآوردی گرێبەست' : language === 'en' ? 'Estimated Total' : 'مبلغ کل قرارداد', value: formatCurrency(contract.totalEstimatedAmount || 0, currency, language), tone: 'accent' },
+                    { key: 'gross', label: language === 'ku' ? 'کۆی صورت‌وەزعییەت' : language === 'en' ? 'Total Settled' : 'جمع صورت‌وضعیت‌ها', value: formatCurrency(progress?.totalSettledGross || 0, currency, language), tone: 'outflow' },
+                    { key: 'rem', label: language === 'ku' ? 'ماوەی گرێبەست' : language === 'en' ? 'Remaining' : 'مانده تعهد', value: formatCurrency(Math.max(0, (Number(contract.totalEstimatedAmount) || 0) - (Number(progress?.totalSettledGross) || 0)), currency, language) }
+                  ]}
+                />
+                {itemsRows.length > 0 && (
+                  <PrintTable
+                    colorMode={effectivePrefs.colorMode}
+                    compact={effectivePrefs.paperSize === 'A5'}
+                    columns={[
+                      { key: 'title', label: language === 'ku' ? 'بڕگەی کار' : language === 'en' ? 'Line Item' : 'شرح آیتم' },
+                      { key: 'unit', label: language === 'ku' ? 'یەکە' : language === 'en' ? 'Unit' : 'واحد', width: '65px', align: 'center' },
+                      { key: 'qty', label: language === 'ku' ? 'بڕ' : language === 'en' ? 'Qty' : 'مقدار', width: '65px', align: 'end', mono: true },
+                      { key: 'price', label: language === 'ku' ? 'نرخ' : language === 'en' ? 'Unit Price' : 'فی واحد', width: '100px', align: 'end', mono: true },
+                      { key: 'total', label: language === 'ku' ? 'کۆ' : language === 'en' ? 'Total' : 'جمع کل', width: '115px', align: 'end', mono: true }
+                    ]}
+                    rows={itemsRows}
+                  />
+                )}
+                {settlementsRows.length > 0 && (
+                  <PrintTable
+                    colorMode={effectivePrefs.colorMode}
+                    compact={effectivePrefs.paperSize === 'A5'}
+                    columns={[
+                      { key: 'date', label: language === 'ku' ? 'بەروار' : language === 'en' ? 'Date' : 'تاریخ', width: '95px', mono: true },
+                      { key: 'title', label: language === 'ku' ? 'صورت‌وەزعییەت' : language === 'en' ? 'Settlement' : 'شرح صورت‌وضعیت' },
+                      { key: 'amount', label: language === 'ku' ? 'بڕی پارە' : language === 'en' ? 'Amount' : 'مبلغ', width: '125px', align: 'end', mono: true, toneKey: 'tone' }
+                    ]}
+                    rows={settlementsRows}
+                  />
+                )}
+                {contract.terms && (
+                  <div className="ks-print-keep-together mb-3 p-3 rounded-xl border border-slate-200 bg-slate-50/50 text-[10.5px] leading-relaxed whitespace-pre-wrap">
+                    <div className="font-bold text-slate-800 mb-1">
+                      {language === 'ku' ? 'مەرج و تێبینییەکان' : language === 'en' ? 'Terms & Notes' : 'شرایط و توضیحات تکمیلی'}
+                    </div>
+                    <div className="text-slate-700">{contract.terms}</div>
+                  </div>
+                )}
+              </div>
+              <div>
+                <PrintSignatures
+                  language={language}
+                  preset="contract"
+                  showSignatures={effectivePrefs.showSignatures}
+                />
+                <PrintFooter
+                  language={language}
+                  printedAtText={nowStr}
+                  showFooter={effectivePrefs.showFooter}
+                />
+              </div>
+            </PrintDocument>
+          );
+        }}
+      />
     </>
   );
 }

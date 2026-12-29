@@ -21,6 +21,15 @@ import {
 } from '../utils/formatters';
 import { calculateWorkerFinancials } from '../utils/settlementCalculations.js';
 import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintSignatures,
+  PrintFooter
+} from './print';
+import {
   User,
   LogOut,
   Calendar,
@@ -601,6 +610,7 @@ export function WorkerViewPortal({ theme, toggleTheme }) {
 
   // User/Settings Dropdown & Worker Notification Bell Popover states
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
   const dropdownRef = useRef(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const notifRef = useRef(null);
@@ -2173,7 +2183,7 @@ export function WorkerViewPortal({ theme, toggleTheme }) {
                       type="button"
                       onClick={() => {
                         setIsDropdownOpen(false);
-                        window.print();
+                        setIsPrintOpen(true);
                       }}
                       className="w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                     >
@@ -2502,7 +2512,7 @@ export function WorkerViewPortal({ theme, toggleTheme }) {
               {/* Quick Action 1: Print Payslip */}
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => setIsPrintOpen(true)}
                 className="col-span-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs shadow-lg shadow-sky-500/25 transition-all duration-300 cursor-pointer active:scale-95 no-print"
               >
                 <Printer className="w-4 h-4" />
@@ -3007,21 +3017,73 @@ export function WorkerViewPortal({ theme, toggleTheme }) {
           )}
         </div>
 
-        {/* Dual Signature Blocks (Visible when printing Payslip) */}
-        <div className="hidden print:flex justify-around items-end pt-16 pb-6 mt-8 border-t border-slate-300 text-xs font-bold text-slate-800">
-          <div className="text-center">
-            <p className="mb-14">
-              {pc.sigWorkerOrSupervisor}
-            </p>
-            <div className="w-44 border-b border-slate-600" />
-          </div>
-          <div className="text-center">
-            <p className="mb-14">
-              {pc.sigWorkshopManager}
-            </p>
-            <div className="w-44 border-b border-slate-600" />
-          </div>
-        </div>
+        {/* Unified KarSync Print Preview Modal (Worker Payslip) */}
+        <PrintPreviewModal
+          isOpen={isPrintOpen}
+          onClose={() => setIsPrintOpen(false)}
+          title={pc.printAction || (language === 'fa' ? 'فیش حقوقی و خلاصه کارکرد' : language === 'ku' ? 'پسوولەی مووچە و کارکرد' : 'Worker Payslip')}
+          defaultPaperSize="A4"
+          defaultOrientation="portrait"
+          renderDocument={(effectivePrefs) => {
+            const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+            const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+            return (
+              <PrintDocument
+                language={language}
+                paperSize={effectivePrefs.paperSize}
+                orientation={effectivePrefs.orientation}
+                colorMode={effectivePrefs.colorMode}
+              >
+                <div>
+                  <PrintHeader
+                    language={language}
+                    companyName="KarSync"
+                    projectName={project?.name || ''}
+                    title={language === 'fa' ? 'فیش حقوق و خلاصه کارکرد پرسنل' : language === 'ku' ? 'پسوولەی مووچە و پوختەی کارکرد' : 'Worker Payslip & Work Summary'}
+                    subtitle={worker?.name || ''}
+                    dateText={dateStr}
+                    qrValue={`KARSYNC-PAYSLIP-${worker?.id || ''}-${dateStr}`}
+                    showLogo={effectivePrefs.showLogo}
+                    showQr={effectivePrefs.showQr}
+                    colorMode={effectivePrefs.colorMode}
+                    paperSize={effectivePrefs.paperSize}
+                  />
+                  <PrintMetaGrid
+                    columns={3}
+                    items={[
+                      { key: 'name', label: language === 'fa' ? 'نام پرسنل' : language === 'ku' ? 'ناوی کارمەند' : 'Worker', value: worker?.name || '—' },
+                      { key: 'role', label: language === 'fa' ? 'سمت / رسته' : language === 'ku' ? 'پۆست' : 'Role', value: worker?.role || '—' },
+                      { key: 'rate', label: language === 'fa' ? 'مزد روزانه' : language === 'ku' ? 'کرێی ڕۆژانە' : 'Daily Rate', value: `${formatAmount(activeMetrics.dailyRate || 0, currency)} ${currencySymbol}`, mono: true },
+                      { key: 'days', label: activeMetrics.titleDays || (language === 'fa' ? 'کارکرد' : language === 'ku' ? 'کارکرد' : 'Days'), value: String(activeMetrics.days ?? 0), mono: true },
+                      { key: 'ot', label: pc.totalOtHours || (language === 'fa' ? 'اضافه‌کاری' : language === 'ku' ? 'زیادەکار' : 'Overtime'), value: `${activeMetrics.otHours || 0}`, mono: true },
+                      { key: 'status', label: language === 'fa' ? 'وضعیت تسویه' : language === 'ku' ? 'دۆخی پاکتاو' : 'Status', value: activeMetrics.isSettled ? (language === 'fa' ? 'تسویه‌شده' : language === 'ku' ? 'پاکتاوکراو' : 'Settled') : (language === 'fa' ? 'دارای مانده' : language === 'ku' ? 'باڵانسی ماوە' : 'Open Balance') }
+                    ]}
+                  />
+                  <PrintSummaryStrip
+                    colorMode={effectivePrefs.colorMode}
+                    items={[
+                      { key: 'earn', label: activeMetrics.titleEarnings || (language === 'fa' ? 'جمع کارکرد' : language === 'ku' ? 'کۆی کارکرد' : 'Earnings'), value: `+ ${formatAmount(activeMetrics.earnings || 0, currency)}`, unit: currencySymbol, tone: 'inflow' },
+                      { key: 'adv', label: activeMetrics.titleAdvances || (language === 'fa' ? 'مساعده و کسورات' : language === 'ku' ? 'پێشینە و داشکاندن' : 'Advances'), value: `- ${formatAmount(activeMetrics.advances || 0, currency)}`, unit: currencySymbol, tone: 'outflow' },
+                      { key: 'due', label: activeMetrics.titleDue || (language === 'fa' ? 'خالص قابل پرداخت' : language === 'ku' ? 'ماوەی پێدراو' : 'Net Due'), value: formatAmount(activeMetrics.due || 0, currency), unit: currencySymbol, tone: 'accent' }
+                    ]}
+                  />
+                </div>
+                <div>
+                  <PrintSignatures
+                    language={language}
+                    roles={[pc.sigWorkerOrSupervisor, pc.sigWorkshopManager].filter(Boolean)}
+                    showSignatures={effectivePrefs.showSignatures}
+                  />
+                  <PrintFooter
+                    language={language}
+                    printedAtText={nowStr}
+                    showFooter={effectivePrefs.showFooter}
+                  />
+                </div>
+              </PrintDocument>
+            );
+          }}
+        />
       </main>
     </div>
   );

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { formatCurrency } from '../../utils/formatters';
 import { 
   TrendingUp, 
@@ -21,6 +21,15 @@ import {
   AlertCircle,
   Printer
 } from 'lucide-react';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from '../print';
 
 const COPY = {
   fa: {
@@ -238,6 +247,7 @@ export function ProfitLossSection({
 }) {
   const txt = COPY[language] || COPY.fa;
   const pnl = profitAndLossData;
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   if (!pnl) return null;
 
@@ -246,7 +256,7 @@ export function ProfitLossSection({
   const isGrossPositive = grossProfit.isPositive;
 
   const handlePrint = () => {
-    window.print();
+    setIsPrintOpen(true);
   };
 
   return (
@@ -838,6 +848,93 @@ export function ProfitLossSection({
           <span className="font-mono">{new Date().toLocaleDateString(language === 'en' ? 'en-US' : 'fa-IR')}</span>
         </div>
       </div>
+
+      {/* Unified KarSync Print Preview Modal */}
+      <PrintPreviewModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={txt.title}
+        defaultPaperSize="A4"
+        defaultOrientation="portrait"
+        renderDocument={(effectivePrefs) => {
+          const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+          const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+          const rows = [
+            { id: 'rev-emp', item: txt.rowEmployerInflows, code: '401', amount: formatCurrency(revenues.employerInflow || 0, currency, language), ratio: '—', tone: 'inflow' },
+            { id: 'rev-scr', item: txt.rowScrapAndServices, code: '402', amount: formatCurrency(revenues.scrapAndServiceInflow || 0, currency, language), ratio: '—', tone: 'inflow' },
+            { id: 'rev-oth', item: txt.rowOtherInflows, code: '403', amount: formatCurrency(revenues.otherInflow || 0, currency, language), ratio: '—', tone: 'inflow' },
+            { id: 'rev-tot', item: `★ ${txt.totalRevenues}`, code: 'TOT-R', amount: formatCurrency(revenues.totalRevenue || 0, currency, language), ratio: '100%', tone: 'inflow' },
+            { id: 'cogs-lab', item: basis === 'accrual' ? txt.rowLaborCostAccrual : txt.rowLaborCostRealized, code: '501', amount: formatCurrency(labor.totalLaborCost || 0, currency, language), ratio: `${labor.laborRatio ?? 0}%`, tone: 'outflow' },
+            { id: 'cogs-mat', item: txt.rowMaterials, code: '502', amount: formatCurrency(directCosts.directMaterialCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'cogs-eq', item: txt.rowEquipment, code: '503', amount: formatCurrency(directCosts.directEquipmentCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'cogs-sub', item: txt.rowSubcontractors, code: '504', amount: formatCurrency(directCosts.directSubcontractorCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'cogs-tot', item: `★ ${txt.totalCOGS}`, code: 'COGS', amount: formatCurrency(directCosts.totalDirectCOGS || 0, currency, language), ratio: `${directCosts.cogsRatio ?? 0}%`, tone: 'outflow' },
+            { id: 'gross', item: `● ${txt.rowGrossProfit}`, code: 'GROSS', amount: formatCurrency(grossProfit.amount || 0, currency, language), ratio: `${grossProfit.marginPercent ?? 0}%`, tone: isGrossPositive ? 'inflow' : 'outflow' },
+            { id: 'ind-ovh', item: txt.rowOverhead, code: '601', amount: formatCurrency(indirectCosts.overheadCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'ind-ins', item: txt.rowInsurance, code: '602', amount: formatCurrency(indirectCosts.insuranceCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'ind-tax', item: txt.rowTax, code: '603', amount: formatCurrency(indirectCosts.taxCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'ind-fin', item: txt.rowFinancial, code: '604', amount: formatCurrency(indirectCosts.financialCost || 0, currency, language), ratio: '—', tone: 'outflow' },
+            { id: 'ind-tot', item: `★ ${txt.totalIndirect}`, code: 'IND', amount: formatCurrency(indirectCosts.totalIndirectCosts || 0, currency, language), ratio: `${indirectCosts.overheadRatio ?? 0}%`, tone: 'outflow' },
+            { id: 'net', item: `■ ${txt.rowNetProfit}`, code: 'NET', amount: formatCurrency(netProfit.amount || 0, currency, language), ratio: `${netProfit.marginPercent ?? 0}%`, tone: isNetPositive ? 'inflow' : 'outflow' }
+          ];
+          return (
+            <PrintDocument
+              language={language}
+              paperSize={effectivePrefs.paperSize}
+              orientation={effectivePrefs.orientation}
+              colorMode={effectivePrefs.colorMode}
+            >
+              <div>
+                <PrintHeader
+                  language={language}
+                  companyName="KarSync"
+                  title={txt.title}
+                  subtitle={`${txt.subtitle} • ${basis === 'accrual' ? (language === 'fa' ? 'مبنای تعهدی' : language === 'ku' ? 'بنەمای تعهدی' : 'Accrual Basis') : (language === 'fa' ? 'مبنای نقدی / تحقق‌یافته' : language === 'ku' ? 'بنەمای نەقدی' : 'Cash / Realized Basis')}`}
+                  dateText={dateStr}
+                  qrValue={`KARSYNC-PNL-${basis}-${dateStr}`}
+                  showLogo={effectivePrefs.showLogo}
+                  showQr={effectivePrefs.showQr}
+                  colorMode={effectivePrefs.colorMode}
+                  paperSize={effectivePrefs.paperSize}
+                />
+                <PrintSummaryStrip
+                  colorMode={effectivePrefs.colorMode}
+                  items={[
+                    { key: 'rev', label: txt.totalRevenues, value: formatCurrency(revenues.totalRevenue || 0, currency, language), tone: 'inflow' },
+                    { key: 'cogs', label: txt.totalCOGS, value: formatCurrency(directCosts.totalDirectCOGS || 0, currency, language), tone: 'outflow' },
+                    { key: 'gross', label: txt.rowGrossProfit, value: formatCurrency(grossProfit.amount || 0, currency, language), tone: isGrossPositive ? 'inflow' : 'outflow' },
+                    { key: 'net', label: txt.rowNetProfit, value: formatCurrency(netProfit.amount || 0, currency, language), tone: isNetPositive ? 'accent' : 'outflow' }
+                  ]}
+                />
+                <PrintTable
+                  colorMode={effectivePrefs.colorMode}
+                  compact={effectivePrefs.paperSize === 'A5'}
+                  columns={[
+                    { key: 'item', label: language === 'fa' ? 'سرفصل مالی' : language === 'ku' ? 'سەردێڕی دارایی' : 'Account Line' },
+                    { key: 'code', label: language === 'fa' ? 'کد' : language === 'ku' ? 'کۆد' : 'Code', width: '70px', align: 'center', mono: true },
+                    { key: 'amount', label: language === 'fa' ? 'مبلغ' : language === 'ku' ? 'بڕ' : 'Amount', width: '135px', align: 'end', mono: true, toneKey: 'tone' },
+                    { key: 'ratio', label: language === 'fa' ? 'سهم' : language === 'ku' ? 'ڕێژە' : 'Ratio', width: '65px', align: 'end', mono: true }
+                  ]}
+                  rows={rows}
+                />
+              </div>
+              <div>
+                <PrintSignatures
+                  language={language}
+                  preset="report"
+                  showSignatures={effectivePrefs.showSignatures}
+                />
+                <PrintFooter
+                  language={language}
+                  printedAtText={nowStr}
+                  extraNote={txt.expensesCountNote(pnl.expensesCount)}
+                  showFooter={effectivePrefs.showFooter}
+                />
+              </div>
+            </PrintDocument>
+          );
+        }}
+      />
     </div>
   );
 }

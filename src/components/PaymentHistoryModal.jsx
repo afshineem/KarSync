@@ -18,6 +18,16 @@ import {
   Clock,
   Lock
 } from 'lucide-react';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from './print';
 
 const COPY = {
   fa: {
@@ -58,6 +68,7 @@ export function PaymentHistoryModal({
   const { currentProject } = useProject();
   const currency = currentProject?.currency || 'IQD';
   const [filterMonthOnly, setFilterMonthOnly] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   if (!isOpen || !worker) return null;
 
@@ -95,7 +106,7 @@ export function PaymentHistoryModal({
   };
 
   const handlePrint = () => {
-    window.print();
+    setIsPrintOpen(true);
   };
 
   return (
@@ -282,17 +293,92 @@ export function PaymentHistoryModal({
           )}
         </div>
 
-        {/* Dual Signature Blocks (Printed Receipt) */}
-        <div className="hidden print:flex justify-around items-end pt-16 pb-6 mt-8 border-t border-slate-300 text-xs font-bold text-slate-800">
-          <div className="text-center">
-            <p className="mb-14">{t('receiptWorkerSign')}</p>
-            <div className="w-44 border-b border-slate-600"></div>
-          </div>
-          <div className="text-center">
-            <p className="mb-14">{t('receiptManagerSign')}</p>
-            <div className="w-44 border-b border-slate-600"></div>
-          </div>
-        </div>
+        {/* Unified KarSync Print Preview Modal */}
+        <PrintPreviewModal
+          isOpen={isPrintOpen}
+          onClose={() => setIsPrintOpen(false)}
+          title={t('paymentHistory')}
+          renderDocument={(effectivePrefs) => {
+            const currencyUnit = getCurrencySymbol(currency, language);
+            const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+            const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+            const pLabel = (type) => {
+              if (type === 'advance') return language === 'fa' ? 'مساعده' : language === 'ku' ? 'پێشینە' : 'Advance';
+              return language === 'fa' ? 'تسویه حساب' : language === 'ku' ? 'پاکتاو' : 'Settlement';
+            };
+            return (
+              <PrintDocument
+                language={language}
+                paperSize={effectivePrefs.paperSize}
+                orientation={effectivePrefs.orientation}
+                colorMode={effectivePrefs.colorMode}
+              >
+                <div>
+                  <PrintHeader
+                    language={language}
+                    companyName="KarSync"
+                    projectName={currentProject?.name || ''}
+                    title={t('paymentHistory')}
+                    subtitle={`${worker.name} • ${worker.role || c.defaultRole}`}
+                    dateText={dateStr}
+                    showLogo={effectivePrefs.showLogo}
+                    showQr={effectivePrefs.showQr}
+                    qrValue={`KARSYNC-PAY-${worker.id}-${dateStr}`}
+                    colorMode={effectivePrefs.colorMode}
+                    paperSize={effectivePrefs.paperSize}
+                  />
+                  <PrintMetaGrid
+                    columns={3}
+                    items={[
+                      { key: 'name', label: language === 'fa' ? 'نام پرسنل' : language === 'ku' ? 'ناوی کارمەند' : 'Worker', value: worker.name },
+                      { key: 'role', label: language === 'fa' ? 'سمت' : language === 'ku' ? 'پۆست' : 'Role', value: worker.role || c.defaultRole },
+                      { key: 'period', label: language === 'fa' ? 'دوره گزارش' : language === 'ku' ? 'ماوەی ڕاپۆرت' : 'Period', value: filterMonthOnly && month ? month : c.allTime, mono: Boolean(filterMonthOnly && month) }
+                    ]}
+                  />
+                  <PrintSummaryStrip
+                    colorMode={effectivePrefs.colorMode}
+                    items={[
+                      { key: 'adv', label: language === 'fa' ? 'جمع مساعده‌ها' : language === 'ku' ? 'کۆی پێشینە' : 'Total Advances', value: formatAmount(totalAdvances, currency), unit: currencyUnit, tone: 'outflow' },
+                      { key: 'set', label: language === 'fa' ? 'جمع تسویه‌ها' : language === 'ku' ? 'کۆی پاکتاو' : 'Total Settlements', value: formatAmount(totalSettlements, currency), unit: currencyUnit, tone: 'accent' },
+                      { key: 'all', label: language === 'fa' ? 'کل پرداختی' : language === 'ku' ? 'کۆی گشتی پارەدان' : 'Total Paid', value: formatAmount(totalAllPaid, currency), unit: currencyUnit }
+                    ]}
+                  />
+                  <PrintTable
+                    colorMode={effectivePrefs.colorMode}
+                    compact={effectivePrefs.paperSize === 'A5'}
+                    columns={[
+                      { key: 'date', label: language === 'fa' ? 'تاریخ' : language === 'ku' ? 'بەروار' : 'Date', width: '95px', mono: true },
+                      { key: 'type', label: language === 'fa' ? 'نوع' : language === 'ku' ? 'جۆر' : 'Type', width: '95px' },
+                      { key: 'amount', label: language === 'fa' ? 'مبلغ' : language === 'ku' ? 'بڕی پارە' : 'Amount', width: '120px', align: 'end', mono: true, tone: 'outflow' },
+                      { key: 'ref', label: language === 'fa' ? 'شماره مرجع' : language === 'ku' ? 'ژمارەی سەرچاوە' : 'Ref No.', width: '95px', mono: true },
+                      { key: 'notes', label: language === 'fa' ? 'توضیحات' : language === 'ku' ? 'تێبینی' : 'Notes' }
+                    ]}
+                    rows={displayedPayments.map((p, idx) => ({
+                      id: p.id || idx,
+                      date: p.date || '—',
+                      type: pLabel(p.type),
+                      amount: formatAmount(p.amount, currency),
+                      ref: p.referenceNumber || '—',
+                      notes: p.notes || '—'
+                    }))}
+                  />
+                </div>
+                <div>
+                  <PrintSignatures
+                    language={language}
+                    roles={[t('receiptWorkerSign'), t('receiptManagerSign')]}
+                    showSignatures={effectivePrefs.showSignatures}
+                  />
+                  <PrintFooter
+                    language={language}
+                    printedAtText={nowStr}
+                    showFooter={effectivePrefs.showFooter}
+                  />
+                </div>
+              </PrintDocument>
+            );
+          }}
+        />
 
       </div>
     </div>

@@ -8,6 +8,16 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { formatCurrency as formatGlobalCurrency } from '../utils/formatters';
 import * as XLSX from 'xlsx';
 import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintMetaGrid,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from './print';
+import {
   BarChart3,
   PieChart,
   FileSpreadsheet,
@@ -340,6 +350,7 @@ export default function ExpenseAnalyticsModal({ isOpen = true, onClose }) {
   const currency = currentProject?.base_currency || currentProject?.currency || 'IQD';
 
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState(null);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
 
   // Live queries
   const expenses = useLiveQuery(
@@ -735,9 +746,9 @@ export default function ExpenseAnalyticsModal({ isOpen = true, onClose }) {
     XLSX.writeFile(workbook, fileName);
   }, [filteredExpenses, analyticsSummary.total, getCategoryHierarchy, workerMap, sectionMap, language, currency, currentProject]);
 
-  // Print Report
+  // Print Report (Unified KarSync Print System)
   const handlePrint = useCallback(() => {
-    window.print();
+    setIsPrintOpen(true);
   }, []);
 
   // Keyboard Shortcuts Listener (Requirement 5 & 6)
@@ -1366,6 +1377,91 @@ export default function ExpenseAnalyticsModal({ isOpen = true, onClose }) {
           </div>
         </div>
       )}
+      {/* Unified KarSync Print Preview Modal */}
+      <PrintPreviewModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={language === 'fa' ? 'گزارش تحلیلی هزینه‌ها' : language === 'ku' ? 'ڕاپۆرتی شیکاری خەرجییەکان' : 'Expense Analytics Report'}
+        defaultPaperSize="A4"
+        defaultOrientation="landscape"
+        renderDocument={(effectivePrefs) => {
+          const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+          const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+          const rows = filteredExpenses.map((exp, idx) => {
+            const catInfo = getCategoryHierarchy(exp);
+            const person = exp.payeeName || (exp.workerId ? workerMap.get(String(exp.workerId))?.name : '') || '—';
+            const statusLabel = exp.paymentStatus === 'paid' ? c.statusPaid : c.statusCredit;
+            return {
+              id: exp.id || idx,
+              idx: String(idx + 1),
+              date: exp.expenseDate || '—',
+              title: exp.title || '—',
+              cat: [catInfo?.main, catInfo?.sub].filter(Boolean).join(' / ') || '—',
+              payee: person,
+              status: statusLabel,
+              amount: formatGlobalCurrency(Number(exp.amount) || 0, exp.currency || currency, language),
+              tone: 'outflow'
+            };
+          });
+
+          return (
+            <PrintDocument
+              language={language}
+              paperSize={effectivePrefs.paperSize}
+              orientation={effectivePrefs.orientation}
+              colorMode={effectivePrefs.colorMode}
+            >
+              <div>
+                <PrintHeader
+                  language={language}
+                  companyName="KarSync"
+                  projectName={currentProject?.name || ''}
+                  title={language === 'fa' ? 'گزارش تحلیلی و ریز هزینه‌ها' : language === 'ku' ? 'ڕاپۆرتی شیکاری خەرجییەکان' : 'Expense Analytics Report'}
+                  dateText={dateStr}
+                  qrValue={`KARSYNC-EXP-${currentProject?.id || ''}-${dateStr}`}
+                  showLogo={effectivePrefs.showLogo}
+                  showQr={effectivePrefs.showQr}
+                  colorMode={effectivePrefs.colorMode}
+                  paperSize={effectivePrefs.paperSize}
+                />
+                <PrintSummaryStrip
+                  colorMode={effectivePrefs.colorMode}
+                  items={[
+                    { key: 'tot', label: language === 'fa' ? 'جمع کل هزینه‌ها' : language === 'ku' ? 'کۆی گشتی خەرجی' : 'Total Expenses', value: formatGlobalCurrency(analyticsSummary.total || 0, currency, language), tone: 'outflow' },
+                    { key: 'cnt', label: language === 'fa' ? 'تعداد ردیف‌ها' : language === 'ku' ? 'ژمارەی تۆمار' : 'Records', value: String(filteredExpenses.length), tone: 'accent' }
+                  ]}
+                />
+                <PrintTable
+                  colorMode={effectivePrefs.colorMode}
+                  compact={effectivePrefs.paperSize === 'A5'}
+                  columns={[
+                    { key: 'idx', label: '#', width: '36px', align: 'center', mono: true },
+                    { key: 'date', label: c.excelColDate || 'Date', width: '85px', mono: true },
+                    { key: 'title', label: c.excelColTitle || 'Title' },
+                    { key: 'cat', label: c.excelColMainGroup || 'Category', width: '130px' },
+                    { key: 'payee', label: c.excelColPayee || 'Payee', width: '110px' },
+                    { key: 'status', label: c.excelColStatus || 'Status', width: '75px', align: 'center' },
+                    { key: 'amount', label: c.excelColAmount || 'Amount', width: '115px', align: 'end', mono: true, toneKey: 'tone' }
+                  ]}
+                  rows={rows}
+                />
+              </div>
+              <div>
+                <PrintSignatures
+                  language={language}
+                  preset="report"
+                  showSignatures={effectivePrefs.showSignatures}
+                />
+                <PrintFooter
+                  language={language}
+                  printedAtText={nowStr}
+                  showFooter={effectivePrefs.showFooter}
+                />
+              </div>
+            </PrintDocument>
+          );
+        }}
+      />
     </div>
   );
 

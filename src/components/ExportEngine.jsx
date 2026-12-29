@@ -204,9 +204,13 @@ export function exportAttendanceToExcel({
   }
 }
 
+import { loadPrintPreferences, applyDynamicPageRule } from './print/printPreferences';
+
 /**
- * Triggers browser print dialog
+ * Triggers browser print dialog respecting KarSync unified print preferences
  */
 export function triggerPrintReport() {
+  const prefs = loadPrintPreferences();
+  applyDynamicPageRule(prefs.paperSize, prefs.orientation);
   window.print();
 }

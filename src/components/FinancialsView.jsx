@@ -7,6 +7,15 @@ import { useProject } from '../context/ProjectContext';
 import { usePermissions } from '../context/AuthContext';
 import { useAccounting } from '../hooks/useAccounting';
 import * as XLSX from 'xlsx';
+import {
+  PrintPreviewModal,
+  PrintDocument,
+  PrintHeader,
+  PrintSummaryStrip,
+  PrintTable,
+  PrintSignatures,
+  PrintFooter
+} from './print';
 import { 
   formatCurrency, 
   formatAmount, 
@@ -589,6 +598,7 @@ export function FinancialsView() {
   } = useAccounting();
 
   const [isFinancialYearsModalOpen, setIsFinancialYearsModalOpen] = useState(false);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isFyDropdownOpen, setIsFyDropdownOpen] = useState(false);
   const [isRecalculatingOpening, setIsRecalculatingOpening] = useState(false);
   const [fyMenuPos, setFyMenuPos] = useState({ top: 0, left: 12, width: 300 });
@@ -1513,7 +1523,7 @@ export function FinancialsView() {
               {/* چاپ و پرینت */}
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => setIsPrintOpen(true)}
                 className="h-full aspect-square text-slate-500 hover:text-sky-600 hover:bg-white/80 dark:text-slate-400 dark:hover:text-sky-400 dark:hover:bg-slate-700/60 rounded-xl transition-all duration-200 active:scale-95 flex items-center justify-center cursor-pointer"
                 title={c.printPdfBtn}
               >
@@ -2029,7 +2039,7 @@ export function FinancialsView() {
             }
             setActiveSection('ledger');
           }}
-          onPrintReport={() => window.print()}
+          onPrintReport={() => setIsPrintOpen(true)}
           onOpenCounterparties={() => setIsCounterpartiesModalOpen(true)}
           onChangeFilterMode={(mode) => setFilterMode(mode)}
           onShiftMonth={handleShiftMonth}
@@ -2776,6 +2786,91 @@ export function FinancialsView() {
           onClose={() => setIsFinancialYearsModalOpen(false)}
         />
       )}
+
+      {/* Unified KarSync Print Preview Modal */}
+      <PrintPreviewModal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={language === 'fa' ? 'گزارش جامع مالی و اسناد' : language === 'ku' ? 'ڕاپۆرتی گشتی دارایی و بەڵگەکان' : 'Financial & Ledger Report'}
+        defaultPaperSize="A4"
+        defaultOrientation="landscape"
+        renderDocument={(effectivePrefs) => {
+          const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+          const dateStr = nowStr.slice(0, 10).replace(/-/g, '/');
+          const currencyUnit = getCurrencySymbol(currency, language);
+          const rows = (ledgerTransactions || []).map((tx, idx) => ({
+            id: tx.id || idx,
+            idx: String(idx + 1),
+            date: tx.date || '—',
+            flow: tx.flow === 'in' ? c.flowIn : tx.flow === 'out' ? c.flowOut : c.flowTransfer,
+            title: tx.title || '—',
+            party: tx.party || '—',
+            account: tx.accountName || c.cashboxFallback || '—',
+            amount: `${tx.flow === 'in' ? '+ ' : tx.flow === 'out' ? '- ' : ''}${formatAmount(tx.amount || 0, currency)}`,
+            tone: tx.flow === 'in' ? 'inflow' : tx.flow === 'out' ? 'outflow' : ''
+          }));
+          const sumIn = (ledgerTransactions || []).filter((t) => t.flow === 'in').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          const sumOut = (ledgerTransactions || []).filter((t) => t.flow === 'out').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+          return (
+            <PrintDocument
+              language={language}
+              paperSize={effectivePrefs.paperSize}
+              orientation={effectivePrefs.orientation}
+              colorMode={effectivePrefs.colorMode}
+            >
+              <div>
+                <PrintHeader
+                  language={language}
+                  companyName="KarSync"
+                  projectName={currentProject?.name || ''}
+                  title={language === 'fa' ? 'گزارش جامع حسابداری و دفتر اسناد' : language === 'ku' ? 'ڕاپۆرتی گشتی حیسابداری و بەڵگەکان' : 'Financial Summary & General Ledger'}
+                  dateText={dateStr}
+                  qrValue={`KARSYNC-FIN-${currentProject?.id || ''}-${dateStr}`}
+                  showLogo={effectivePrefs.showLogo}
+                  showQr={effectivePrefs.showQr}
+                  colorMode={effectivePrefs.colorMode}
+                  paperSize={effectivePrefs.paperSize}
+                />
+                <PrintSummaryStrip
+                  colorMode={effectivePrefs.colorMode}
+                  items={[
+                    { key: 'in', label: language === 'fa' ? 'جمع ورودی (+)' : language === 'ku' ? 'کۆی هاتوو (+)' : 'Total Inflow', value: `+ ${formatAmount(sumIn, currency)}`, unit: currencyUnit, tone: 'inflow' },
+                    { key: 'out', label: language === 'fa' ? 'جمع خروجی (-)' : language === 'ku' ? 'کۆی دەرچوو (-)' : 'Total Outflow', value: `- ${formatAmount(sumOut, currency)}`, unit: currencyUnit, tone: 'outflow' },
+                    { key: 'net', label: language === 'fa' ? 'تراز دوره' : language === 'ku' ? 'باڵانسی ماوە' : 'Net Balance', value: formatAmount(sumIn - sumOut, currency), unit: currencyUnit, tone: 'accent' }
+                  ]}
+                />
+                <PrintTable
+                  colorMode={effectivePrefs.colorMode}
+                  compact={effectivePrefs.paperSize === 'A5'}
+                  columns={[
+                    { key: 'idx', label: '#', width: '36px', align: 'center', mono: true },
+                    { key: 'date', label: c.excelColDate || 'Date', width: '85px', mono: true },
+                    { key: 'flow', label: c.thFlow || 'Type', width: '75px', align: 'center' },
+                    { key: 'title', label: c.excelColTitle || 'Title' },
+                    { key: 'party', label: c.excelColParty || 'Party', width: '115px' },
+                    { key: 'account', label: c.excelColAccount || 'Account', width: '115px' },
+                    { key: 'amount', label: c.excelColAmount ? c.excelColAmount(currency) : 'Amount', width: '120px', align: 'end', mono: true, toneKey: 'tone' }
+                  ]}
+                  rows={rows}
+                />
+              </div>
+              <div>
+                <PrintSignatures
+                  language={language}
+                  roles={[c.accountantSign, c.projectManagerSign, c.employerSign].filter(Boolean)}
+                  showSignatures={effectivePrefs.showSignatures}
+                />
+                <PrintFooter
+                  language={language}
+                  printedAtText={nowStr}
+                  showFooter={effectivePrefs.showFooter}
+                />
+              </div>
+            </PrintDocument>
+          );
+        }}
+      />
 
     </div>
   );
