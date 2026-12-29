@@ -18,6 +18,7 @@ import {
   PrintSignatures,
   PrintFooter
 } from '../print';
+import { unlinkContractSettlementVoucher } from '../../services/contractService';
 import { 
   pushPaymentsLive, 
   pushLoansLive, 
@@ -960,7 +961,8 @@ export function VoucherDetailModal({
       } else if (tbl === 'treasuryIncomes') {
         await deleteTreasuryIncomeLive(cleanId);
       } else if (tbl === 'expenses') {
-        await softDeleteExpenseLive(cleanId);
+        await softDeleteExpenseLive(cleanId, { allowTempOrZero: true });
+        await unlinkContractSettlementVoucher(cleanId).catch(() => {});
       } else if (tbl === 'payments') {
         await db.payments.delete(cleanId);
         pushPaymentsLive().catch(() => {});
@@ -973,6 +975,7 @@ export function VoucherDetailModal({
       onClose();
     } catch (err) {
       console.error('[VoucherDetailModal] Deletion error:', err);
+      alert(err?.message || 'حذف سند با خطا مواجه شد.');
     } finally {
       setDeleting(false);
       setShowDeleteConfirm(false);

@@ -1571,6 +1571,43 @@ export async function reconcileZeroContractSettlements() {
 }
 
 /**
+ * Removes a deleted draft/zero-amount settlement voucher reference from its parent contract
+ * so the contract doesn't retain ghost settlement rows after a voucher is deleted.
+ */
+export async function unlinkContractSettlementVoucher(expenseId) {
+  if (!expenseId || !db.contracts) return false;
+  const now = new Date().toISOString();
+  const allContracts = await db.contracts.toArray();
+  let updatedAny = false;
+
+  for (const contract of allContracts) {
+    if (!contract) continue;
+    const settlements = Array.isArray(contract.settlements) ? contract.settlements : [];
+    const matchesSettlement = settlements.some((s) => String(s?.voucherId) === String(expenseId));
+    const matchesRoot = String(contract.voucherId) === String(expenseId);
+    if (!matchesSettlement && !matchesRoot) continue;
+
+    const remainingSettlements = settlements.filter((s) => String(s?.voucherId) !== String(expenseId));
+    const updatedContract = {
+      ...contract,
+      settlements: remainingSettlements,
+      voucherId: matchesRoot ? null : contract.voucherId,
+      voucherNumber: matchesRoot ? null : contract.voucherNumber,
+      finalPayableAmount: (remainingSettlements.length === 0 && matchesRoot) ? null : contract.finalPayableAmount,
+      updatedAt: now
+    };
+    await db.contracts.put(updatedContract);
+    pushContractLive(updatedContract).catch(() => {});
+    updatedAny = true;
+  }
+
+  if (updatedAny && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('workshop-contracts-sync'));
+  }
+  return updatedAny;
+}
+
+/**
  * Calculates payment progress and remaining liability for a contract settlement
  */
 export function getContractSettlementPaymentSummary(settlement) {

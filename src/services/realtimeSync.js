@@ -4627,13 +4627,19 @@ export async function pushExpenseLive(expense) {
 /**
  * Soft delete an expense record (Move to Trash)
  */
-export async function softDeleteExpenseLive(expenseId) {
+export async function softDeleteExpenseLive(expenseId, options = {}) {
   if (!expenseId) return;
   try {
     const localExp = await db.expenses.get(expenseId);
-    if (localExp && (localExp.status === 'approved' || localExp.approval_status === 'approved')) {
+    const isApproved = Boolean(localExp && (localExp.status === 'approved' || localExp.approval_status === 'approved'));
+    const vNo = String(localExp?.voucherNumber || '').toUpperCase();
+    const isTempVoucher = vNo.startsWith('T-');
+    const isZeroContractSettlement = Boolean(localExp?.isContractSettlement && (Number(localExp?.amount) || 0) <= 0);
+    const canBypassForDraftOrZero = Boolean(options?.allowTempOrZero && (isTempVoucher || isZeroContractSettlement));
+
+    if (isApproved && !canBypassForDraftOrZero) {
       console.warn('softDeleteExpenseLive rejected: expense is approved:', expenseId);
-      return;
+      throw new Error('اسناد مالی تایید نهایی‌شده غیرقابل حذف هستند.');
     }
 
     const now = new Date().toISOString();
@@ -4669,6 +4675,7 @@ export async function softDeleteExpenseLive(expenseId) {
     window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
   } catch (err) {
     console.warn('softDeleteExpenseLive warning:', err);
+    throw err;
   }
 }
 

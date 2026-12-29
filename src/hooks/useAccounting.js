@@ -1952,7 +1952,9 @@ export function useAccounting(options = {}) {
     } else if (tbl === 'treasuryIncomes') {
       await deleteTreasuryIncomeLive(tx.id);
     } else if (tbl === 'expenses') {
-      await softDeleteExpenseLive(tx.id);
+      await softDeleteExpenseLive(tx.id, { allowTempOrZero: true });
+      const { unlinkContractSettlementVoucher } = await import('../services/contractService');
+      await unlinkContractSettlementVoucher(tx.id).catch(() => {});
     } else if (tbl === 'payments') {
       recordPendingPaymentDeletion(tx.id);
       await rollbackPaymentSettlement(tx.id).catch(console.warn);
