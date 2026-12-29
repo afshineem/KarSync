@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
+import { KarSyncLogo } from './ui/KarSyncLogo';
 import { evaluatePasswordStrength } from '../utils/passwordSecurity';
 import {
   Lock,
@@ -733,18 +734,13 @@ export function LoginView({ theme, toggleTheme }) {
               {/* Brand Hero Header */}
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-md p-2 flex items-center justify-center shadow-lg">
-                    <img
-                      src="/karsync-icon-192.png"
-                      alt="KarSync"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
+                  <KarSyncLogo size={48} variant="dark" />
                   <div>
-                    <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-                      KarSync
+                    <h1 dir="ltr" className="text-xl sm:text-2xl font-black tracking-tight text-start">
+                      <span className="text-white">Kar</span>
+                      <span className="text-[#2DD4BF]">Sync</span>
                     </h1>
-                    <p className="text-xs text-sky-300/90 font-medium">
+                    <p className="text-xs text-teal-300/90 font-medium">
                       {copy.brandSubtitle}
                     </p>
                   </div>

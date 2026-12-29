@@ -1,12 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
-  <defs>
-    <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0284c7" />
-      <stop offset="100%" stop-color="#0369a1" />
-    </linearGradient>
-  </defs>
-  <rect width="100" height="100" rx="26" fill="url(#logoGrad)" />
-  <!-- Minimalist Precision Workshop Crest -->
-  <path d="M26 32 L38 32 L50 56 L62 32 L74 32 L58 68 L42 68 Z" fill="#ffffff" />
-  <circle cx="50" cy="38" r="5" fill="#f59e0b" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Deep Navy Squircle Background -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#0F1E36" />
+  <!-- Modular 3-Block Staggered Checkmark (Exact Concept 3 Geometry) -->
+  <g transform="translate(64 66) rotate(-45) translate(-44 -28)">
+    <!-- Left Down-Stroke Block (White) -->
+    <rect x="12" y="4" width="16" height="36" rx="1.5" fill="#FFFFFF" />
+    <!-- Upper-Right Main Up-Stroke Block (Teal) -->
+    <rect x="30" y="22" width="48" height="16" rx="1.5" fill="#14B8A6" />
+    <!-- Lower-Right Offset Support Block (Emerald) -->
+    <rect x="16" y="42" width="38" height="16" rx="1.5" fill="#10B981" />
+  </g>
 </svg>

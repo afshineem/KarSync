@@ -1,6 +1,7 @@
 import React from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { SIGNATURE_PRESETS, getPaperDimensionsMm } from './printPreferences';
+import { KarSyncLogo } from '../ui/KarSyncLogo';
 
 /**
  * KarSync Unified Print Document Building Blocks
@@ -98,28 +99,33 @@ export function PrintHeader({
   const brandBlock = (
     <div className="flex items-center gap-2.5 min-w-0">
       {showLogo && (
-        <div
-          className={`${
-            isA5 ? 'w-9 h-9' : 'w-11 h-11'
-          } rounded-xl border border-slate-200 bg-white flex items-center justify-center p-1 shrink-0 overflow-hidden`}
-        >
-          <img
-            src="/karsync-icon-192.png"
-            alt="KarSync"
-            className={`w-full h-full object-contain ${
-              isGrayscale ? 'grayscale contrast-125' : ''
-            }`}
+        <div className="shrink-0 flex items-center justify-center">
+          <KarSyncLogo
+            size={isA5 ? 34 : 42}
+            variant={isGrayscale ? 'mono' : 'color'}
           />
         </div>
       )}
       <div className="min-w-0">
-        <div
-          className={`font-black text-slate-900 leading-tight truncate ${
-            isA5 ? 'text-xs' : 'text-sm'
-          }`}
-        >
-          {companyName || 'KarSync'}
-        </div>
+        {companyName === 'KarSync' ? (
+          <div
+            dir="ltr"
+            className={`font-black leading-tight truncate text-start ${
+              isA5 ? 'text-sm' : 'text-base'
+            }`}
+          >
+            <span className="text-[#0F1E36]">Kar</span>
+            <span className={isGrayscale ? 'text-slate-600' : 'text-[#0D9488]'}>Sync</span>
+          </div>
+        ) : (
+          <div
+            className={`font-black text-slate-900 leading-tight truncate ${
+              isA5 ? 'text-xs' : 'text-sm'
+            }`}
+          >
+            {companyName || 'KarSync'}
+          </div>
+        )}
         {projectName && (
           <div className="text-[10.5px] text-slate-600 mt-0.5 truncate">
             {projectName}

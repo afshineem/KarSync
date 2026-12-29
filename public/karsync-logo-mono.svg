@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <!-- Ink-Friendly Monochrome Print Squircle (Hairline Border, White Interior) -->
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="#FFFFFF" stroke="#0F172A" stroke-width="5" />
+  <!-- Modular 3-Block Staggered Checkmark in Pure Monochrome -->
+  <g transform="translate(64 66) rotate(-45) translate(-44 -28)">
+    <!-- Left Down-Stroke Block (Outline) -->
+    <rect x="12" y="4" width="16" height="36" rx="1.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="3.5" />
+    <!-- Upper-Right Main Up-Stroke Block (Solid Black) -->
+    <rect x="30" y="22" width="48" height="16" rx="1.5" fill="#0F172A" />
+    <!-- Lower-Right Offset Support Block (Slate Gray) -->
+    <rect x="16" y="42" width="38" height="16" rx="1.5" fill="#64748B" />
+  </g>
+</svg>

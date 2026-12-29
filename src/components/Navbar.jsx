@@ -7,6 +7,7 @@ import { NotificationDropdown } from './NotificationDropdown';
 import { useNotifications } from '../context/NotificationContext';
 import { useProject } from '../context/ProjectContext';
 import { useSlidingLens } from '../hooks/useSlidingLens';
+import { KarSyncLogo } from './ui/KarSyncLogo';
 import { Bell, Crown, Sparkles } from 'lucide-react';
 import {
   DashboardNavIcon,
@@ -136,17 +137,14 @@ export function Navbar({
             
             {/* Logo & Brand */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center flex-shrink-0">
-                <img 
-                  src="/karsync-icon-192.png" 
-                  alt="KarSync" 
-                  className="w-full h-full object-contain drop-shadow-sm transition-transform duration-200 hover:scale-105" 
-                />
+              <div className="flex items-center justify-center flex-shrink-0 transition-transform duration-200 hover:scale-105">
+                <KarSyncLogo size={36} variant="color" />
               </div>
               
               <div className="md:hidden lg:block">
-                <h1 className="font-black text-sm sm:text-base md:text-lg leading-tight tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
-                  KarSync
+                <h1 dir="ltr" className="font-black text-sm sm:text-base md:text-lg leading-tight tracking-tight flex items-center">
+                  <span className="text-[#0F1E36] dark:text-white">Kar</span>
+                  <span className="text-[#0D9488] dark:text-[#2DD4BF]">Sync</span>
                 </h1>
                 <p className="hidden xl:block text-[11px] text-slate-500 dark:text-slate-400 leading-none mt-0.5">
                   {c.appSubtitle}
