@@ -528,6 +528,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
   const [editingLog, setEditingLog] = useState(null);
   const [isRecycleBinOpen, setIsRecycleBinOpen] = useState(false);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isHeroExpandedMobile, setIsHeroExpandedMobile] = useState(false);
   const [isWorkersModalOpen, setIsWorkersModalOpen] = useState(false);
 
   // Timeline list controls with persistent sort order
@@ -1488,30 +1489,30 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
         <div className="space-y-4 no-print">
           
           {/* Top Month Selector & Executive Hero Command Banner (Matching Dashboard Identity) */}
-          <div className="relative overflow-hidden rounded-3xl p-6 sm:p-7 backdrop-blur-2xl bg-gradient-to-br from-slate-900/90 via-slate-900/95 to-slate-950 text-white border border-white/10 shadow-2xl">
+          <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 lg:p-7 backdrop-blur-2xl bg-gradient-to-br from-slate-900/90 via-slate-900/95 to-slate-950 text-white border border-white/10 shadow-2xl">
             <div className="absolute top-0 right-1/4 w-96 h-96 bg-sky-500/15 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-10 right-0 w-80 h-80 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-6 items-center">
               {/* Main Monthly Metrics */}
-              <div className={`${(canWriteAttendance || canManageWorkers) ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-4`}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-sky-400 uppercase tracking-wider">
-                    <CalendarCheck className="w-4 h-4" />
-                    <span>{copy.monthlyPulse}</span>
+              <div className={`${(canWriteAttendance || canManageWorkers) ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-2.5 sm:space-y-4`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-sky-400 min-w-0">
+                    <CalendarCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    <span className="truncate whitespace-nowrap">{copy.monthlyPulse}</span>
                   </div>
 
                   {/* Compact Month Switcher Pill */}
-                  <div className="flex items-center gap-1.5 bg-white/10 p-1 rounded-2xl border border-white/10 backdrop-blur-md">
+                  <div className="flex items-center gap-1 sm:gap-1.5 bg-white/10 p-0.5 sm:p-1 rounded-2xl border border-white/10 backdrop-blur-md shrink-0">
                     <button
                       onClick={() => handleMonthShift(direction === 'rtl' ? 1 : -1)}
-                      className="p-1.5 hover:bg-white/20 rounded-xl transition-all text-white cursor-pointer"
+                      className="p-1 sm:p-1.5 hover:bg-white/20 rounded-xl transition-all text-white cursor-pointer"
                       title={copy.prevMonth}
                     >
-                      {direction === 'rtl' ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                      {direction === 'rtl' ? <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                     </button>
-                    <div className="relative flex items-center justify-center cursor-pointer min-w-[7.5rem]">
-                      <span className="text-xs font-bold text-white px-2 py-0.5">
+                    <div className="relative flex items-center justify-center cursor-pointer min-w-[6.2rem] sm:min-w-[7.5rem]">
+                      <span className="text-[11px] sm:text-xs font-bold text-white px-1.5 sm:px-2 py-0.5 whitespace-nowrap">
                         {formatMonthWithYear(calendarMonth, language, calendarType, numberFormat)}
                       </span>
                       <input
@@ -1523,56 +1524,58 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                     </div>
                     <button
                       onClick={() => handleMonthShift(direction === 'rtl' ? -1 : 1)}
-                      className="p-1.5 hover:bg-white/20 rounded-xl transition-all text-white cursor-pointer"
+                      className="p-1 sm:p-1.5 hover:bg-white/20 rounded-xl transition-all text-white cursor-pointer"
                       title={copy.nextMonth}
                     >
-                      {direction === 'rtl' ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      {direction === 'rtl' ? <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-white flex items-baseline gap-2">
-                    <span>{formatAmount(monthTimelineData.monthStats.totalSalary, currency)}</span>
-                    <span className="text-sm sm:text-base font-bold text-sky-400">{getCurrencySymbol(currency, language)}</span>
+                  <div className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-white flex items-baseline gap-2">
+                    <span dir="ltr" className="font-mono">{formatAmount(monthTimelineData.monthStats.totalSalary, currency)}</span>
+                    <span className="text-xs sm:text-base font-bold text-sky-400">{getCurrencySymbol(currency, language)}</span>
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                  <p className="text-[11px] sm:text-sm text-slate-400 mt-0.5 sm:mt-1">
                     {copy.totalGrossWages}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                  <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                    <span className="text-slate-300">{copy.workingDays}</span>
-                    <span className="font-black text-white">{monthTimelineData.monthStats.daysWorked} {copy.unitDays}</span>
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 pt-0.5 sm:pt-1 text-[11px] sm:text-xs">
+                  <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center gap-1.5 sm:gap-2">
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="text-slate-300 hidden sm:inline">{copy.workingDays}</span>
+                    <span className="font-black text-white whitespace-nowrap">{monthTimelineData.monthStats.daysWorked} {copy.unitDays}</span>
                   </div>
 
-                  <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                    <span className="text-slate-300">{copy.totalOvertime}</span>
-                    <span className="font-black font-mono text-white">+{formatHoursAndMinutes(monthTimelineData.monthStats.totalOvertime, language)}</span>
+                  <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center gap-1.5 sm:gap-2">
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-amber-400 shrink-0" />
+                    <span className="text-slate-300 hidden sm:inline">{copy.totalOvertime}</span>
+                    <span className="font-black font-mono text-white whitespace-nowrap">
+                      <span dir="ltr" className="inline-block">+{formatHoursDigital(monthTimelineData.monthStats.totalOvertime)}</span>
+                    </span>
                   </div>
 
-                  <div className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-sky-400" />
+                  <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-white/10 border border-white/10 backdrop-blur-md flex items-center gap-1.5 sm:gap-2">
+                    <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-sky-400 shrink-0" />
                     <span className="text-slate-300">{copy.entriesCount}</span>
-                    <span className="font-black text-white">{monthTimelineData.monthStats.totalEntries}</span>
+                    <span className="font-black font-mono text-white">{monthTimelineData.monthStats.totalEntries}</span>
                   </div>
                 </div>
               </div>
 
               {/* Quick Action Dock */}
               {(canWriteAttendance || canManageWorkers) && (
-                <div className="lg:col-span-5 flex flex-col gap-3 bg-white/5 p-4 rounded-2xl border border-white/10 backdrop-blur-md">
+                <div className="lg:col-span-5 grid grid-cols-2 sm:flex sm:flex-col gap-2 sm:gap-3 bg-white/5 p-2 sm:p-4 rounded-2xl border border-white/10 backdrop-blur-md">
                   {canWriteAttendance && (
                     <button
                       type="button"
                       onClick={() => onOpenLoggingModal && onOpenLoggingModal(getTodayDateString())}
-                      className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs shadow-lg shadow-sky-500/25 transition-all duration-300 cursor-pointer active:scale-95"
+                      className="w-full flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 sm:py-3.5 px-2.5 sm:px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-[11px] sm:text-xs shadow-lg shadow-sky-500/25 transition-all duration-300 cursor-pointer active:scale-95 whitespace-nowrap"
                     >
-                      <CalendarPlus className="w-4 h-4" />
-                      <span>{copy.logDailyAttendance}</span>
+                      <CalendarPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                      <span className="truncate">{copy.logDailyAttendance}</span>
                     </button>
                   )}
 
@@ -1580,18 +1583,18 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                   <button
                     type="button"
                     onClick={() => window.dispatchEvent(new CustomEvent('karsync-open-ai-assistant'))}
-                    className="w-full flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/40 hover:to-indigo-600/40 text-white font-bold text-xs border border-purple-400/30 shadow-md shadow-purple-900/20 transition-all duration-300 cursor-pointer active:scale-95"
+                    className={`flex items-center justify-center gap-1.5 sm:gap-2 py-2.5 sm:py-3 px-2.5 sm:px-3 rounded-xl bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/40 hover:to-indigo-600/40 text-white font-bold text-[11px] sm:text-xs border border-purple-400/30 shadow-md shadow-purple-900/20 transition-all duration-300 cursor-pointer active:scale-95 whitespace-nowrap ${canWriteAttendance ? 'w-full' : 'col-span-2 w-full'}`}
                     title={copy.aiAssistantTooltip}
                   >
-                    <Sparkles className="w-4 h-4 text-purple-300" />
-                    <span>{copy.aiAssistantLabel}</span>
+                    <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-300 shrink-0" />
+                    <span className="truncate">{copy.aiAssistantLabel}</span>
                   </button>
                 </div>
               )}
             </div>
 
             {/* Filter & Search Sub-Dock */}
-            <div className="mt-5 pt-4 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="mt-3.5 sm:mt-5 pt-3 sm:pt-4 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-2.5 sm:gap-3">
               {/* Search input */}
               <div className="relative w-full md:w-80">
                 <Search className="w-4 h-4 absolute start-3 top-2.5 text-slate-400" />
@@ -2672,71 +2675,107 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
           )}
 
           {/* Dynamic Adaptive Intelligence Hub (کارت بزرگ و تطبیق‌پذیر کارکرد و هزینه) */}
-          <div className="relative overflow-hidden rounded-3xl p-5 sm:p-7 backdrop-blur-2xl bg-gradient-to-br from-slate-900/95 via-slate-900 to-indigo-950 text-white border border-white/10 shadow-2xl space-y-6">
+          <div className="relative overflow-hidden rounded-3xl p-4 sm:p-6 lg:p-7 backdrop-blur-2xl bg-gradient-to-br from-slate-900/95 via-slate-900 to-indigo-950 text-white border border-white/10 shadow-2xl space-y-4 sm:space-y-6">
             <div className="absolute top-0 right-1/4 w-80 h-80 bg-sky-500/15 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-10 right-0 w-80 h-80 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="relative z-10 space-y-5">
+            <div className="relative z-10 space-y-3 sm:space-y-5">
               {/* Top Row: Title Badge + Large Amount */}
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs font-bold text-sky-400 uppercase tracking-wider">
-                  <Sparkles className="w-4 h-4 text-sky-400 animate-pulse" />
-                  <span>
-                    {selectedWorkerId !== 'all' && workerMap[selectedWorkerId]
-                      ? `👤 ${copy.workerStatement} ${workerMap[selectedWorkerId].name}`
-                      : selectedGroupId !== 'all' && groupMap[selectedGroupId]
-                      ? `👥 ${copy.groupAggregate} ${groupMap[selectedGroupId].name}`
-                      : copy.projectIntelligence}
+              <div className="space-y-1.5 sm:space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold text-sky-400 min-w-0">
+                    <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400 animate-pulse shrink-0" />
+                    <span className="truncate">
+                      {selectedWorkerId !== 'all' && workerMap[selectedWorkerId]
+                        ? `👤 ${copy.workerStatement} ${workerMap[selectedWorkerId].name}`
+                        : selectedGroupId !== 'all' && groupMap[selectedGroupId]
+                        ? `👥 ${copy.groupAggregate} ${groupMap[selectedGroupId].name}`
+                        : copy.projectIntelligence}
+                    </span>
+                  </div>
+                  <span className="text-[10px] sm:text-xs px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30 whitespace-nowrap shrink-0">
+                    {filteredLogs.length} {language === 'fa' ? 'ثبت' : language === 'ku' ? 'تۆمار' : 'logs'}
                   </span>
                 </div>
 
-                <div className="flex items-baseline justify-between gap-4 flex-wrap pt-1">
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2.5 sm:gap-4 pt-0.5 sm:pt-1">
                   <div>
-                    <span className="text-xs text-slate-400 font-medium block">
+                    <span className="text-[11px] sm:text-xs text-slate-400 font-medium block">
                       {copy.grossLaborCostLabel}
                     </span>
-                    <div className="flex items-baseline gap-3 flex-wrap mt-0.5">
-                      <span className="text-3xl sm:text-4xl font-black text-white tracking-tight font-mono">
-                        {formatCurrency(aggregatedStats.totalPay, currency, language)}
+                    <div className="flex items-baseline gap-2 flex-wrap mt-0.5">
+                      <span dir="ltr" className="text-2xl sm:text-4xl font-black text-white tracking-tight font-mono">
+                        {formatAmount(aggregatedStats.totalPay, currency)}
                       </span>
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 font-bold border border-sky-500/30">
-                        {filteredLogs.length} {t('totalEntries')}
+                      <span className="text-xs sm:text-base font-bold text-sky-400">
+                        {getCurrencySymbol(currency, language)}
                       </span>
                     </div>
                   </div>
 
                   {/* Direct Action Buttons */}
-                  <div className="flex items-center gap-2.5 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <button
                       type="button"
                       onClick={() => setShowDetailsInHero(prev => !prev)}
-                      className={`px-4 py-2.5 rounded-2xl font-bold text-xs shadow-lg transition-all flex items-center gap-2 cursor-pointer active:scale-95 ${
+                      className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl font-bold text-[11px] sm:text-xs shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer active:scale-95 whitespace-nowrap ${
                         showDetailsInHero
                           ? 'bg-white text-slate-900 shadow-white/20'
                           : 'bg-sky-500 hover:bg-sky-400 text-white shadow-sky-500/30'
                       }`}
                     >
-                      <TableProperties className="w-4 h-4" />
+                      <TableProperties className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                       <span>{showDetailsInHero ? copy.hideDetailedLogs : copy.showDetailedLogs}</span>
-                      {showDetailsInHero ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      {showDetailsInHero ? <ChevronUp className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+
+                    {/* Mobile-only Hero Details Collapse Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setIsHeroExpandedMobile(prev => !prev)}
+                      className="sm:hidden px-3 py-2 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-100 font-bold text-[11px] border border-white/15 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 whitespace-nowrap"
+                    >
+                      <span>{isHeroExpandedMobile
+                        ? (language === 'fa' ? 'بستن آمار' : language === 'ku' ? 'داخستن' : 'Less')
+                        : (language === 'fa' ? 'جزئیات آمار' : language === 'ku' ? 'وردەکاری' : 'Details')}
+                      </span>
+                      {isHeroExpandedMobile ? <ChevronUp className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
                     </button>
 
                     {selectedWorkerId !== 'all' && (
                       <button
                         type="button"
                         onClick={() => openWorkerProfile(selectedWorkerId)}
-                        className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs backdrop-blur-md border border-white/10 transition-all flex items-center gap-2 cursor-pointer"
+                        className="px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] sm:text-xs backdrop-blur-md border border-white/10 transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
                       >
-                        <User className="w-4 h-4 text-sky-400" />
+                        <User className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400 shrink-0" />
                         <span>{copy.viewFullProfile}</span>
                       </button>
                     )}
                   </div>
                 </div>
+
+                {/* Compact Mobile-only Summary Strip (shown when hero is collapsed) */}
+                {!isHeroExpandedMobile && (
+                  <div className="sm:hidden grid grid-cols-3 gap-1.5 pt-2">
+                    <div className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-center">
+                      <span className="text-[10px] text-slate-400 block truncate">{t('aggregatedDays')}</span>
+                      <span className="text-sm font-black text-white font-mono">{aggregatedStats.days}</span>
+                    </div>
+                    <div className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-center">
+                      <span className="text-[10px] text-slate-400 block truncate">{language === 'fa' ? 'اضافه‌کاری' : language === 'ku' ? 'زیادەکار' : 'OT'}</span>
+                      <span className="text-sm font-black text-amber-400 font-mono" dir="ltr">{formatHoursDigital(aggregatedStats.otHours)}</span>
+                    </div>
+                    <div className="px-2.5 py-1.5 rounded-xl bg-white/5 border border-white/10 text-center">
+                      <span className="text-[10px] text-slate-400 block truncate">{language === 'fa' ? 'تسویه‌شده' : language === 'ku' ? 'پاکتاو' : 'Settled'}</span>
+                      <span className="text-sm font-black text-emerald-400 font-mono">{aggregatedStats.settledPercent}%</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Middle Row: Settled/Unsettled Liquidity (Right/Col 7) + Shift Distribution (Left/Col 5) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className={`${isHeroExpandedMobile ? 'grid' : 'hidden sm:grid'} grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-stretch`}>
                 {/* Right: Settled vs Unsettled Box Container */}
                 <div className="lg:col-span-7 p-4 sm:p-5 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-xl flex flex-col justify-between space-y-3.5">
                   <div className="flex items-center justify-between">
@@ -2888,7 +2927,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
             </div>
 
               {/* Bottom Row: 3 Work & Base Pay Metrics */}
-              <div className="grid grid-cols-3 gap-3 pt-1 border-t border-white/10">
+              <div className={`${isHeroExpandedMobile ? 'grid' : 'hidden sm:grid'} grid-cols-3 gap-2 sm:gap-3 pt-1 border-t border-white/10`}>
                 <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md">
                   <span className="text-[11px] text-slate-400 block font-bold">{t('aggregatedDays')}</span>
                   <span className="text-base sm:text-xl font-black text-white">{aggregatedStats.days}</span>
@@ -2948,129 +2987,270 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                   {t('noDataForMonth')}
                 </div>
               ) : (
-                <div className="relative overflow-hidden rounded-3xl border border-white/60 dark:border-white/10 backdrop-blur-2xl bg-white/75 dark:bg-slate-900/75 shadow-xl shadow-slate-200/50 dark:shadow-black/20 overflow-x-auto">
-                  <table className="w-full text-right text-sm">
-                    <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200/80 dark:border-slate-800 text-xs">
-                      <tr>
-                        <th className="px-4 py-3.5 text-start">{t('dateColumn')}</th>
-                        <th className="px-4 py-3.5 text-start">{t('workerName')}</th>
-                        <th className="px-3 py-3.5 text-center">{t('typeColumn')}</th>
-                        <th className="px-3 py-3.5 text-center">{t('overtimeHours')}</th>
-                        {projectSections.length > 0 && (
-                          <th className="px-3 py-3.5 text-center">{copy.sectionColumn}</th>
-                        )}
-                        <th className="px-3 py-3.5 text-center">{copy.settlementStatusColumn}</th>
-                        <th className="px-4 py-3.5 text-start">{t('notesColumn')}</th>
-                        <th className="px-4 py-3.5 text-end font-bold text-sky-600 dark:text-sky-400">{`${t('netPayIQD')} (${getCurrencySymbol(currency, language)})`}</th>
-                        <th className="px-4 py-3.5 text-center no-print">{t('actions')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                      {filteredLogs.map((log) => {
-                        const worker = workerMap[log.workerId] || { name: 'Unknown', role: '' };
-                        const logSettled = isLogSettled(log);
-                        return (
-                          <tr key={log.id} className="hover:bg-sky-50/40 dark:hover:bg-slate-800/50 transition-colors">
-                            <td className="px-4 py-3.5 font-bold text-slate-900 dark:text-white whitespace-nowrap text-xs font-mono">
-                              {formatDateDisplay(log.date, language, numberFormat, calendarType)}
-                            </td>
-                            <td className="px-4 py-3.5">
-                              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                                <span 
-                                  onClick={() => openWorkerProfile(log.workerId)}
-                                  className="cursor-pointer hover:text-sky-600 dark:hover:text-sky-400 transition-colors font-bold"
-                                  title={copy.viewWorkerProfile}
-                                >
-                                  {worker.name}
-                                </span>
-                                {worker.groupId && groupMap[worker.groupId] && (
-                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
-                                    <Users className="w-2.5 h-2.5" />
-                                    <span>{groupMap[worker.groupId].name}</span>
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-[11px] text-slate-400 font-medium">{localizeWorkerRole(worker.role)}</div>
-                            </td>
-                            <td className="px-3 py-3.5 text-center">
-                              <span className={`px-2.5 py-1 rounded-xl text-xs font-bold ${
-                                log.type === 'hourly'
-                                  ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20'
-                                  : log.type === 'half'
-                                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20'
-                                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
-                              }`}>
-                                {log.type === 'hourly' ? t('hourlyOnlyOption') : log.type === 'half' ? t('halfDays') : t('normalDays')}
+                <>
+                  {/* Mobile Grouped Card List (Zero Horizontal Scroll) */}
+                  <div className="md:hidden space-y-3">
+                    {(() => {
+                      const groupedByDate = [];
+                      const dateBucket = new Map();
+                      filteredLogs.forEach((log) => {
+                        const dKey = log.date || 'unknown';
+                        if (!dateBucket.has(dKey)) {
+                          const entry = { date: dKey, logs: [], totalPay: 0 };
+                          dateBucket.set(dKey, entry);
+                          groupedByDate.push(entry);
+                        }
+                        const bucket = dateBucket.get(dKey);
+                        bucket.logs.push(log);
+                        bucket.totalPay += Number(log.totalDayPay) || 0;
+                      });
+
+                      const shortShiftLabel = (type) => {
+                        if (type === 'hourly') return language === 'fa' ? 'ساعتی' : language === 'ku' ? 'کاتژمێری' : 'Hourly';
+                        if (type === 'half') return language === 'fa' ? 'نیم‌روز' : language === 'ku' ? 'نیوڕۆژ' : 'Half';
+                        return language === 'fa' ? 'کامل' : language === 'ku' ? 'تەواو' : 'Full';
+                      };
+
+                      const formatShortDayLabel = (isoDate) => {
+                        if (!isoDate) return '—';
+                        const full = formatDateDisplay(isoDate, language, numberFormat, calendarType);
+                        // Extract compact MM/DD portion when YYYY/MM/DD is returned
+                        const parts = String(full).split('/');
+                        return parts.length === 3 ? `${parts[1]}/${parts[2]}` : full;
+                      };
+
+                      return groupedByDate.map((group) => (
+                        <div
+                          key={group.date}
+                          className="rounded-3xl border border-white/60 dark:border-white/10 backdrop-blur-2xl bg-white/80 dark:bg-slate-900/80 shadow-md shadow-slate-200/40 dark:shadow-black/20 overflow-hidden"
+                        >
+                          {/* Compact Date Group Header */}
+                          <div className="px-3.5 py-2 bg-slate-100/80 dark:bg-slate-800/70 border-b border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span dir="ltr" className="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 font-mono font-black text-[11px] whitespace-nowrap shrink-0">
+                                {formatShortDayLabel(group.date)}
                               </span>
-                            </td>
-                            <td className="px-3 py-3.5 text-center font-bold text-amber-600 dark:text-amber-400">
-                              {log.overtimeHours > 0 ? (log.type === 'hourly' ? formatHoursAndMinutes(log.overtimeHours, language) : `+${formatHoursAndMinutes(log.overtimeHours, language)}`) : '-'}
-                            </td>
-                            {projectSections.length > 0 && (
+                              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {group.logs.length} {language === 'fa' ? 'نفر' : language === 'ku' ? 'کەس' : 'entries'}
+                              </span>
+                            </div>
+                            <span dir="ltr" className="text-xs font-black font-mono text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                              {formatAmount(group.totalPay, currency)}
+                            </span>
+                          </div>
+
+                          {/* Worker Log Rows */}
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                            {group.logs.map((log) => {
+                              const worker = workerMap[log.workerId] || { name: 'Unknown', role: '' };
+                              const logSettled = isLogSettled(log);
+                              const secName = log.sectionId && sectionMap[log.sectionId] ? sectionMap[log.sectionId].name : null;
+                              const grpName = worker.groupId && groupMap[worker.groupId] ? groupMap[worker.groupId].name : null;
+                              const badgeCls =
+                                log.type === 'hourly'
+                                  ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20'
+                                  : log.type === 'half'
+                                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20';
+
+                              return (
+                                <div key={log.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                                  {/* Start: Worker Info & Compact Meta */}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => openWorkerProfile(log.workerId)}
+                                        className="font-bold text-xs text-slate-900 dark:text-white truncate hover:text-sky-600 dark:hover:text-sky-400 cursor-pointer"
+                                      >
+                                        {worker.name}
+                                      </button>
+                                      <span className={`px-1.5 py-0.5 rounded-lg text-[10px] font-bold border whitespace-nowrap shrink-0 ${badgeCls}`}>
+                                        {shortShiftLabel(log.type)}
+                                      </span>
+                                      {logSettled && (
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400 flex-wrap">
+                                      <span className="truncate">{localizeWorkerRole(worker.role)}</span>
+                                      {grpName && (
+                                        <span className="px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-semibold whitespace-nowrap">
+                                          {grpName}
+                                        </span>
+                                      )}
+                                      {secName && (
+                                        <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold whitespace-nowrap">
+                                          {secName}
+                                        </span>
+                                      )}
+                                      {log.overtimeHours > 0 && (
+                                        <span dir="ltr" className="font-mono font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                                          +{formatHoursDigital(log.overtimeHours)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* End: Amount + Actions */}
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span dir="ltr" className="font-black font-mono text-xs text-slate-900 dark:text-white whitespace-nowrap">
+                                      {formatAmount(log.totalDayPay, currency)}
+                                    </span>
+                                    {logSettled ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => canWriteAttendance && setEditingLog(log)}
+                                        className="p-1 text-emerald-600 dark:text-emerald-400 rounded-lg cursor-pointer"
+                                        title={copy.settledLockedTitle}
+                                      >
+                                        <Lock className="w-3.5 h-3.5" />
+                                      </button>
+                                    ) : canWriteAttendance ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingLog(log)}
+                                        className="p-1 text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 rounded-lg cursor-pointer"
+                                        title={t('edit')}
+                                      >
+                                        <Edit2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ));
+                    })()}
+                  </div>
+
+                  {/* Desktop Full Table */}
+                  <div className="hidden md:block relative overflow-hidden rounded-3xl border border-white/60 dark:border-white/10 backdrop-blur-2xl bg-white/75 dark:bg-slate-900/75 shadow-xl shadow-slate-200/50 dark:shadow-black/20 overflow-x-auto">
+                    <table className="w-full text-right text-sm">
+                      <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200/80 dark:border-slate-800 text-xs">
+                        <tr>
+                          <th className="px-4 py-3.5 text-start">{t('dateColumn')}</th>
+                          <th className="px-4 py-3.5 text-start">{t('workerName')}</th>
+                          <th className="px-3 py-3.5 text-center">{t('typeColumn')}</th>
+                          <th className="px-3 py-3.5 text-center">{t('overtimeHours')}</th>
+                          {projectSections.length > 0 && (
+                            <th className="px-3 py-3.5 text-center">{copy.sectionColumn}</th>
+                          )}
+                          <th className="px-3 py-3.5 text-center">{copy.settlementStatusColumn}</th>
+                          <th className="px-4 py-3.5 text-start">{t('notesColumn')}</th>
+                          <th className="px-4 py-3.5 text-end font-bold text-sky-600 dark:text-sky-400">{`${t('netPayIQD')} (${getCurrencySymbol(currency, language)})`}</th>
+                          <th className="px-4 py-3.5 text-center no-print">{t('actions')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {filteredLogs.map((log) => {
+                          const worker = workerMap[log.workerId] || { name: 'Unknown', role: '' };
+                          const logSettled = isLogSettled(log);
+                          return (
+                            <tr key={log.id} className="hover:bg-sky-50/40 dark:hover:bg-slate-800/50 transition-colors">
+                              <td className="px-4 py-3.5 font-bold text-slate-900 dark:text-white whitespace-nowrap text-xs font-mono">
+                                {formatDateDisplay(log.date, language, numberFormat, calendarType)}
+                              </td>
+                              <td className="px-4 py-3.5">
+                                <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
+                                  <span 
+                                    onClick={() => openWorkerProfile(log.workerId)}
+                                    className="cursor-pointer hover:text-sky-600 dark:hover:text-sky-400 transition-colors font-bold"
+                                    title={copy.viewWorkerProfile}
+                                  >
+                                    {worker.name}
+                                  </span>
+                                  {worker.groupId && groupMap[worker.groupId] && (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60 whitespace-nowrap">
+                                      <Users className="w-2.5 h-2.5" />
+                                      <span>{groupMap[worker.groupId].name}</span>
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-400 font-medium">{localizeWorkerRole(worker.role)}</div>
+                              </td>
                               <td className="px-3 py-3.5 text-center whitespace-nowrap">
-                                <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                                  {log.sectionId && sectionMap[log.sectionId] ? sectionMap[log.sectionId].name : copy.general}
+                                <span className={`px-2.5 py-1 rounded-xl text-xs font-bold whitespace-nowrap inline-block ${
+                                  log.type === 'hourly'
+                                    ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20'
+                                    : log.type === 'half'
+                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20'
+                                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+                                }`}>
+                                  {log.type === 'hourly' ? t('hourlyOnlyOption') : log.type === 'half' ? t('halfDays') : t('normalDays')}
                                 </span>
                               </td>
-                            )}
-                            <td className="px-3 py-3.5 text-center whitespace-nowrap">
-                              {logSettled ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                  <CheckCircle2 className="w-3 h-3 text-slate-500" />
-                                  <span>{t('settledStatusBadge')}</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                                  <Clock className="w-3 h-3 text-sky-500" />
-                                  <span>{t('currentStatusBadge')}</span>
-                                </span>
+                              <td className="px-3 py-3.5 text-center font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                                {log.overtimeHours > 0 ? (log.type === 'hourly' ? formatHoursAndMinutes(log.overtimeHours, language) : `+${formatHoursAndMinutes(log.overtimeHours, language)}`) : '-'}
+                              </td>
+                              {projectSections.length > 0 && (
+                                <td className="px-3 py-3.5 text-center whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                    {log.sectionId && sectionMap[log.sectionId] ? sectionMap[log.sectionId].name : copy.general}
+                                  </span>
+                                </td>
                               )}
-                            </td>
-                            <td className="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
-                              {log.notes || '-'}
-                            </td>
-                            <td className="px-4 py-3.5 text-end font-black text-slate-900 dark:text-white whitespace-nowrap font-mono text-sm">
-                              {formatAmount(log.totalDayPay, currency)}
-                            </td>
-                            <td className="px-4 py-3.5 text-center no-print whitespace-nowrap">
-                              <div className="flex items-center justify-center gap-1.5">
+                              <td className="px-3 py-3.5 text-center whitespace-nowrap">
                                 {logSettled ? (
-                                  <button
-                                    onClick={() => canWriteAttendance && setEditingLog(log)}
-                                    className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl transition-colors flex items-center gap-1 text-xs font-bold"
-                                    title={copy.settledLockedTitle}
-                                  >
-                                    <Lock className="w-3.5 h-3.5" />
-                                    <span className="text-[10px]">{copy.locked}</span>
-                                  </button>
-                                ) : canWriteAttendance ? (
-                                  <>
-                                    <button
-                                      onClick={() => setEditingLog(log)}
-                                      className="p-1.5 hover:bg-sky-500/10 text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 rounded-xl transition-colors"
-                                      title={t('edit')}
-                                    >
-                                      <Edit2 className="w-4 h-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleDeleteLog(log.id)}
-                                      className="p-1.5 hover:bg-red-500/10 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-colors"
-                                      title={t('delete')}
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
-                                  </>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                    <CheckCircle2 className="w-3 h-3 text-slate-500" />
+                                    <span>{t('settledStatusBadge')}</span>
+                                  </span>
                                 ) : (
-                                  <span className="text-xs text-slate-400">-</span>
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                                    <Clock className="w-3 h-3 text-sky-500" />
+                                    <span>{t('currentStatusBadge')}</span>
+                                  </span>
                                 )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              </td>
+                              <td className="px-4 py-3.5 text-xs text-slate-600 dark:text-slate-400 max-w-xs truncate">
+                                {log.notes || '-'}
+                              </td>
+                              <td className="px-4 py-3.5 text-end font-black text-slate-900 dark:text-white whitespace-nowrap font-mono text-sm">
+                                {formatAmount(log.totalDayPay, currency)}
+                              </td>
+                              <td className="px-4 py-3.5 text-center no-print whitespace-nowrap">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  {logSettled ? (
+                                    <button
+                                      onClick={() => canWriteAttendance && setEditingLog(log)}
+                                      className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl transition-colors flex items-center gap-1 text-xs font-bold"
+                                      title={copy.settledLockedTitle}
+                                    >
+                                      <Lock className="w-3.5 h-3.5" />
+                                      <span className="text-[10px]">{copy.locked}</span>
+                                    </button>
+                                  ) : canWriteAttendance ? (
+                                    <>
+                                      <button
+                                        onClick={() => setEditingLog(log)}
+                                        className="p-1.5 hover:bg-sky-500/10 text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 rounded-xl transition-colors"
+                                        title={t('edit')}
+                                      >
+                                        <Edit2 className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteLog(log.id)}
+                                        className="p-1.5 hover:bg-red-500/10 text-slate-400 hover:text-red-600 dark:hover:text-red-400 rounded-xl transition-colors"
+                                        title={t('delete')}
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <span className="text-xs text-slate-400">-</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           ) : (
@@ -3083,7 +3263,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
 
                 <div className="flex items-center gap-2.5">
                   <span className="text-xs text-slate-400 font-mono">
-                    {displayedWorkerSummaries.length} {t('workers')}
+                    {displayedWorkerSummaries.length} {language === 'fa' ? 'نفر پرسنل' : language === 'ku' ? 'کارمەند' : 'workers'}
                   </span>
 
                   {/* Layout Mode Switcher (APP_THEME_BUTTON segmented control: Cards vs List) */}
@@ -3186,7 +3366,7 @@ export function CalendarReportsView({ onOpenLoggingModal, navTarget, onNavConsum
                       {/* Footer & Total Pay (Without the view logs button) */}
                       <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                         <div>
-                          <span className="text-[10px] font-bold text-slate-400 block">{t('totalPayLabel')}</span>
+                          <span className="text-[10px] font-bold text-slate-400 block">{copy.totalPayLabel}</span>
                           <span className="text-base font-black text-sky-600 dark:text-sky-400 font-mono">
                             {formatCurrency(row.totalPay, currency, language)}
                           </span>
