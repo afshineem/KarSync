@@ -379,7 +379,8 @@ export function NotificationProvider({ children }) {
           expenses,
           financialAccounts,
           treasuryIncomes,
-          accountTransfers
+          accountTransfers,
+          financialYears
         ] = await Promise.all([
           db.workers ? db.workers.toArray() : [],
           db.attendanceLogs ? db.attendanceLogs.toArray() : [],
@@ -387,8 +388,17 @@ export function NotificationProvider({ children }) {
           db.expenses ? db.expenses.toArray() : [],
           db.financialAccounts ? db.financialAccounts.toArray() : [],
           db.treasuryIncomes ? db.treasuryIncomes.toArray() : [],
-          db.accountTransfers ? db.accountTransfers.toArray() : []
+          db.accountTransfers ? db.accountTransfers.toArray() : [],
+          db.financialYears ? db.financialYears.toArray() : []
         ]);
+
+        const projectFYs = (financialYears || []).filter(
+          (fy) => !fy.deletedAt && (fy.projectId || DEFAULT_PROJECT_ID) === projectId
+        );
+        const activeFinancialYear =
+          projectFYs.find((fy) => fy.isActive) ||
+          projectFYs.find((fy) => fy.status === 'open') ||
+          null;
 
         return {
           workers: workers.filter(
@@ -403,10 +413,10 @@ export function NotificationProvider({ children }) {
             (l) => !l.deletedAt && (l.projectId || DEFAULT_PROJECT_ID) === projectId
           ),
           payments: payments.filter(
-            (p) => !p.deletedAt && (p.projectId || DEFAULT_PROJECT_ID) === projectId
+            (p) => !p.deletedAt && !p.isDeleted && p.status !== 'deleted' && (p.projectId || DEFAULT_PROJECT_ID) === projectId
           ),
           expenses: expenses.filter(
-            (ex) => !ex.deletedAt && (ex.projectId || DEFAULT_PROJECT_ID) === projectId
+            (ex) => !ex.deletedAt && !ex.isDeleted && ex.status !== 'deleted' && (ex.projectId || DEFAULT_PROJECT_ID) === projectId
           ),
           financialAccounts: financialAccounts.filter(
             (acc) =>
@@ -415,11 +425,12 @@ export function NotificationProvider({ children }) {
               (acc.projectId || DEFAULT_PROJECT_ID) === projectId
           ),
           treasuryIncomes: treasuryIncomes.filter(
-            (inc) => !inc.deletedAt && (inc.projectId || DEFAULT_PROJECT_ID) === projectId
+            (inc) => !inc.deletedAt && !inc.isDeleted && inc.status !== 'deleted' && (inc.projectId || DEFAULT_PROJECT_ID) === projectId
           ),
           accountTransfers: accountTransfers.filter(
-            (tr) => !tr.deletedAt && (tr.projectId || DEFAULT_PROJECT_ID) === projectId
-          )
+            (tr) => !tr.deletedAt && !tr.isDeleted && tr.status !== 'deleted' && (tr.projectId || DEFAULT_PROJECT_ID) === projectId
+          ),
+          activeFinancialYear
         };
       } catch (err) {
         console.warn('Notification engine query error:', err);
@@ -840,17 +851,59 @@ export function NotificationProvider({ children }) {
     // ---------------------------------------------------------
     if (settings.pendingApprovalAlert && canManageSettlement) {
       const isApprovedDoc = (rec) => rec?.status === 'approved' || rec?.approval_status === 'approved';
-      const pendingExpenses = expenses.filter((e) => !e.deletedAt && e.status !== 'deleted' && !isApprovedDoc(e)).length;
+      const activeFY = dbSnapshot.activeFinancialYear;
+      const inActiveFY = (dateVal) => {
+        if (!activeFY || !activeFY.startDate || !activeFY.endDate) return true;
+        const d = String(dateVal || '').slice(0, 10);
+        if (!d) return true;
+        return d >= activeFY.startDate && d <= activeFY.endDate;
+      };
+
+      const pendingExpenses = expenses.filter(
+        (e) =>
+          !e.deletedAt &&
+          !e.isDeleted &&
+          e.status !== 'deleted' &&
+          inActiveFY(e.expenseDate || e.date || e.createdAt) &&
+          !isApprovedDoc(e)
+      ).length;
       const pendingPayments = payments.filter((p) => {
-        if (p.deletedAt || p.status === 'deleted') return false;
+        if (p.deletedAt || p.isDeleted || p.status === 'deleted') return false;
+        // Exact match with useAccounting.js: non-cash loan repayments deducted inside a settlement are NOT ledger vouchers
+        if (p.type === 'loan_repayment' && p.source !== 'direct_cash') return false;
+        if (!inActiveFY(p.date || p.createdAt)) return false;
         const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
         const isBonus = p.type === 'bonus' || p.type === 'eid';
-        const isSettlement = p.type === 'settlement' || p.type === 'Settlement' || p.status === 'settled' || p.settlement_status === 'settled' || Boolean(p.isSettled);
-        if (!isAdvance && !isBonus && !isSettlement) return false;
+        const isLoan = p.type === 'loan' || p.type === 'loan_disbursement';
+        const isDirectLoanRepayment = p.type === 'loan_repayment' && p.source === 'direct_cash';
+        const isContractPayment = p.type === 'contract_settlement_payment';
+        const isSettlement =
+          p.type === 'settlement' ||
+          p.type === 'Settlement' ||
+          p.status === 'settled' ||
+          p.settlement_status === 'settled' ||
+          Boolean(p.isSettled);
+        if (!isAdvance && !isBonus && !isLoan && !isDirectLoanRepayment && !isContractPayment && !isSettlement) {
+          return false;
+        }
         return !isApprovedDoc(p);
       }).length;
-      const pendingIncomes = (dbSnapshot.treasuryIncomes || []).filter((inc) => !inc.deletedAt && inc.status !== 'deleted' && !isApprovedDoc(inc)).length;
-      const pendingTransfers = (dbSnapshot.accountTransfers || []).filter((trf) => !trf.deletedAt && trf.status !== 'deleted' && !isApprovedDoc(trf)).length;
+      const pendingIncomes = (dbSnapshot.treasuryIncomes || []).filter(
+        (inc) =>
+          !inc.deletedAt &&
+          !inc.isDeleted &&
+          inc.status !== 'deleted' &&
+          inActiveFY(inc.date || inc.createdAt) &&
+          !isApprovedDoc(inc)
+      ).length;
+      const pendingTransfers = (dbSnapshot.accountTransfers || []).filter(
+        (trf) =>
+          !trf.deletedAt &&
+          !trf.isDeleted &&
+          trf.status !== 'deleted' &&
+          inActiveFY(trf.date || trf.createdAt) &&
+          !isApprovedDoc(trf)
+      ).length;
       const totalPending = pendingExpenses + pendingPayments + pendingIncomes + pendingTransfers;
 
       if (totalPending > 0) {
@@ -869,7 +922,9 @@ export function NotificationProvider({ children }) {
           message:
             language === 'fa'
               ? 'توسط سایر کاربران کارگاه اسنادی ثبت شده که نیازمند بررسی و تأیید نهایی مدیر است.'
-              : 'بەڵگەنامەی نوێ تۆمارکراوە کە پێویستی بە پەسەندکردنی بەڕێوەبەر هەیە.',
+              : language === 'ku'
+              ? 'بەڵگەنامەی نوێ تۆمارکراوە کە پێویستی بە پەسەندکردنی بەڕێوەبەر هەیە.'
+              : 'New accounting vouchers have been recorded and require manager review and final approval.',
           createdAt: now.toISOString(),
           actionLabel:
             language === 'fa'
