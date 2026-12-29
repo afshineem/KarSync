@@ -99,6 +99,7 @@ export function LanguageProvider({ children }) {
       if (db?.settings) {
         db.settings.put({ key: 'language', value: newLang }).catch(() => {});
       }
+      saveUserPreferencePatch({ language: newLang });
     }
   };
 
@@ -118,10 +119,29 @@ export function LanguageProvider({ children }) {
     return localStorage.getItem('karsync_number_format') || 'latin';
   });
 
+  // Hydrate live when cloud preferences load on login / new device
+  useEffect(() => {
+    const handleHydrated = (e) => {
+      const p = e.detail;
+      if (!p || typeof p !== 'object') return;
+      if (p.language && ['ku', 'fa', 'en'].includes(p.language)) setLanguage(p.language);
+      if (p.timeFormat === '12h' || p.timeFormat === '24h') setTimeFormatState(p.timeFormat);
+      if (p.timezone) setTimeZoneState(p.timezone);
+      if (p.calendarType) setCalendarTypeState(p.calendarType);
+      if (p.numberFormat) {
+        setNumberFormatState(p.numberFormat);
+        document.documentElement.setAttribute('data-number-format', p.numberFormat);
+      }
+    };
+    window.addEventListener(USER_PREFS_EVENT, handleHydrated);
+    return () => window.removeEventListener(USER_PREFS_EVENT, handleHydrated);
+  }, []);
+
   const setTimeFormat = (format) => {
     if (format === '12h' || format === '24h') {
       setTimeFormatState(format);
       localStorage.setItem('karsync_time_format', format);
+      saveUserPreferencePatch({ timeFormat: format });
       window.dispatchEvent(new CustomEvent('karsync-time-settings-changed', { detail: { timeFormat: format } }));
     }
   };
@@ -129,12 +149,14 @@ export function LanguageProvider({ children }) {
   const setTimeZone = (tz) => {
     setTimeZoneState(tz);
     localStorage.setItem('karsync_timezone', tz);
+    saveUserPreferencePatch({ timezone: tz });
     window.dispatchEvent(new CustomEvent('karsync-time-settings-changed', { detail: { timeZone: tz } }));
   };
 
   const setCalendarType = (type) => {
     setCalendarTypeState(type);
     localStorage.setItem('karsync_calendar_type', type);
+    saveUserPreferencePatch({ calendarType: type });
     window.dispatchEvent(new CustomEvent('karsync-time-settings-changed', { detail: { calendarType: type } }));
   };
 
@@ -147,6 +169,7 @@ export function LanguageProvider({ children }) {
     setNumberFormatState(format);
     localStorage.setItem('karsync_number_format', format);
     document.documentElement.setAttribute('data-number-format', format);
+    saveUserPreferencePatch({ numberFormat: format });
     window.dispatchEvent(new CustomEvent('karsync-time-settings-changed', { detail: { numberFormat: format } }));
   };
 

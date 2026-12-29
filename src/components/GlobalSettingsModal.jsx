@@ -4,6 +4,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth, usePermissions } from '../context/AuthContext';
 import { useProject } from '../context/ProjectContext';
 import { db, DEFAULT_PROJECT_ID, generateSectionId, checkCategoryHasExpenses, resetExpenseCategoriesToDefault, generateNextCategoryCode } from '../db/db';
+import { saveUserPreferencePatch } from '../services/userPreferencesSync';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   fullSyncBothDirections,
@@ -373,6 +374,7 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
     if (db?.settings) {
       db.settings.put({ key: 'theme', value: newTheme }).catch(() => {});
     }
+    saveUserPreferencePatch({ theme: newTheme });
   };
 
   const updateAppCalendar = (newCal) => {

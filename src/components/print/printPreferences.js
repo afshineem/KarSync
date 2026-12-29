@@ -3,6 +3,8 @@
  * Single source of truth for user-configurable default print settings.
  */
 
+import { saveUserPreferencePatch } from '../../services/userPreferencesSync';
+
 export const PRINT_PREFS_KEY = 'karsync_print_preferences';
 export const PRINT_PREFS_EVENT = 'karsync-print-prefs-updated';
 
@@ -85,6 +87,7 @@ export function savePrintPreferences(nextPrefs) {
       window.dispatchEvent(
         new CustomEvent(PRINT_PREFS_EVENT, { detail: normalized })
       );
+      saveUserPreferencePatch({ printPrefs: normalized });
     } catch {
       // Ignore storage quota errors
     }

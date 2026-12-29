@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
+import { saveUserPreferencePatch, USER_PREFS_EVENT } from '../services/userPreferencesSync';
 import {
   createAutoSnapshot,
   restoreFromSnapshot,
@@ -273,6 +274,22 @@ export function useAutoBackup() {
     };
   }, []);
 
+  // Hydrate live when cloud preferences load on login / new device
+  useEffect(() => {
+    const handleHydrated = (e) => {
+      const ab = e.detail?.autoBackup;
+      if (!ab || typeof ab !== 'object') return;
+      setConfig((prev) => ({
+        ...prev,
+        ...(ab.enabled !== undefined ? { enabled: Boolean(ab.enabled) } : {}),
+        ...(Number.isFinite(Number(ab.intervalDays)) ? { intervalDays: Number(ab.intervalDays) } : {}),
+        ...(Number.isFinite(Number(ab.maxSnapshots)) ? { maxSnapshots: Number(ab.maxSnapshots) } : {})
+      }));
+    };
+    window.addEventListener(USER_PREFS_EVENT, handleHydrated);
+    return () => window.removeEventListener(USER_PREFS_EVENT, handleHydrated);
+  }, []);
+
   const updateConfig = useCallback((newPartial) => {
     setConfig((prev) => {
       const updated = { ...prev, ...newPartial };
@@ -287,6 +304,13 @@ export function useAutoBackup() {
           localStorage.setItem('karsync_auto_backup_max_snapshots', String(newPartial.maxSnapshots));
         }
       } catch (_) {}
+      saveUserPreferencePatch({
+        autoBackup: {
+          enabled: updated.enabled,
+          intervalDays: updated.intervalDays,
+          maxSnapshots: updated.maxSnapshots
+        }
+      });
       return updated;
     });
   }, []);

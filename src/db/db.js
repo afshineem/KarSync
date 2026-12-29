@@ -699,7 +699,17 @@ export async function wipeAllLocalData() {
       'karsync_time_format',
       'karsync_timezone',
       'karsync_number_format',
-      'workshop_auto_lock_minutes'
+      'workshop_auto_lock_minutes',
+      'karsync_notification_settings_v1',
+      'karsync_print_preferences',
+      'karsync_theme',
+      'workshop_theme',
+      'theme',
+      'karsync_auto_backup_enabled',
+      'karsync_auto_backup_interval_days',
+      'karsync_auto_backup_max_snapshots',
+      'karsync_user_prefs_updated_at',
+      'karsync_user_prefs_active_uid'
     ]);
     
     const allKeys = Object.keys(localStorage);

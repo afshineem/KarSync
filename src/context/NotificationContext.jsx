@@ -6,6 +6,7 @@ import { useAuth, usePermissions } from './AuthContext';
 import { useProject } from './ProjectContext';
 import { getTodayDateString, formatCurrency } from '../utils/formatters';
 import { calculateWorkerFinancials } from '../utils/settlementCalculations.js';
+import { saveUserPreferencePatch, USER_PREFS_EVENT } from '../services/userPreferencesSync';
 
 const NotificationContext = createContext(null);
 
@@ -163,12 +164,31 @@ export function NotificationProvider({ children }) {
     } catch (_) {}
   }, [settings]);
 
+  // Listen for cloud preference hydration on login / new device
+  useEffect(() => {
+    const handleHydrated = (e) => {
+      const cloudNotif = e.detail?.notificationSettings;
+      if (cloudNotif && typeof cloudNotif === 'object') {
+        const cleaned = { ...cloudNotif };
+        delete cleaned.dailyAttendanceAlwaysRemind;
+        setSettings({ ...DEFAULT_NOTIFICATION_SETTINGS, ...cleaned, dailyAttendanceAlwaysRemind: false });
+      }
+    };
+    window.addEventListener(USER_PREFS_EVENT, handleHydrated);
+    return () => window.removeEventListener(USER_PREFS_EVENT, handleHydrated);
+  }, []);
+
   const updateSettings = useCallback((patch) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveUserPreferencePatch({ notificationSettings: next });
+      return next;
+    });
   }, []);
 
   const resetNotificationSettings = useCallback(() => {
     setSettings(DEFAULT_NOTIFICATION_SETTINGS);
+    saveUserPreferencePatch({ notificationSettings: DEFAULT_NOTIFICATION_SETTINGS });
   }, []);
 
   // 2. Read & Dismissed tracking

@@ -23,6 +23,7 @@ import {
   resetPrintPreferences,
   PRINT_PREFS_EVENT
 } from './printPreferences';
+import { USER_PREFS_EVENT } from '../../services/userPreferencesSync';
 import {
   PrintDocument,
   PrintHeader,
@@ -250,8 +251,17 @@ export function PrintSettingsTab() {
     const sync = (e) => {
       if (e.detail) setPrefs(e.detail);
     };
+    const syncCloud = (e) => {
+      if (e.detail?.printPrefs && typeof e.detail.printPrefs === 'object') {
+        setPrefs(e.detail.printPrefs);
+      }
+    };
     window.addEventListener(PRINT_PREFS_EVENT, sync);
-    return () => window.removeEventListener(PRINT_PREFS_EVENT, sync);
+    window.addEventListener(USER_PREFS_EVENT, syncCloud);
+    return () => {
+      window.removeEventListener(PRINT_PREFS_EVENT, sync);
+      window.removeEventListener(USER_PREFS_EVENT, syncCloud);
+    };
   }, []);
 
   const updateField = (key, value) => {

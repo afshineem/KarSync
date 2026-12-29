@@ -354,6 +354,7 @@ export function AuthProvider({ children }) {
     try {
       localStorage.setItem(AUTO_LOCK_MINUTES_KEY, String(val));
     } catch (_) {}
+    saveUserPreferencePatch({ autoLockMinutes: val }, user?.id);
     if (val === 0) {
       clearScreenLock();
       return;
@@ -480,6 +481,28 @@ export function AuthProvider({ children }) {
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
   }, [user]);
+
+  // Hydrate all personal Global Settings from Supabase on login / app open / new device
+  useEffect(() => {
+    if (!user?.id || user.via === 'access-link') {
+      setPreferencesActiveUser(null);
+      return;
+    }
+    setPreferencesActiveUser(user.id);
+    pullAndApplyUserPreferences(user.id).catch(() => {});
+
+    const handlePrefsHydrated = (e) => {
+      const prefs = e.detail;
+      if (prefs && typeof prefs.autoLockMinutes === 'number' && Number.isFinite(prefs.autoLockMinutes) && prefs.autoLockMinutes >= 0) {
+        setAutoLockMinutesState(prefs.autoLockMinutes);
+        if (prefs.autoLockMinutes === 0) {
+          setIsScreenLocked(false);
+        }
+      }
+    };
+    window.addEventListener(USER_PREFS_EVENT, handlePrefsHydrated);
+    return () => window.removeEventListener(USER_PREFS_EVENT, handlePrefsHydrated);
+  }, [user?.id, user?.via]);
 
   // Activity tracking for auto-lock (resistant to browser refresh & OS background timer sleep)
   useEffect(() => {
