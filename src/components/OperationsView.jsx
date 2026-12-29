@@ -4,7 +4,7 @@ import { useProject } from '../context/ProjectContext';
 import { useContracts } from '../hooks/useContracts';
 import { useSlidingLens } from '../hooks/useSlidingLens';
 import { formatAmount, getTodayDateString, formatDateDisplay, getCurrencySymbol } from '../utils/formatters';
-import { calculateDelayDays, getContractTimelineProgress } from '../services/contractService';
+import { calculateDelayDays, getContractTimelineProgress, reconcileZeroContractSettlements } from '../services/contractService';
 import AddEditContractModal from './contracts/AddEditContractModal';
 import ContractDetailModal from './contracts/ContractDetailModal';
 import ContractSettlementModal from './contracts/ContractSettlementModal';
@@ -66,6 +66,11 @@ export default function OperationsView() {
   const [selectedContractForDetail, setSelectedContractForDetail] = useState(null);
   const [selectedContractForSettlement, setSelectedContractForSettlement] = useState(null);
   const [isAddCounterpartyModalOpen, setIsAddCounterpartyModalOpen] = useState(false);
+
+  // Self-heal any zero-amount contract settlements left stuck as active/unpaid/draft
+  useEffect(() => {
+    reconcileZeroContractSettlements().catch(() => {});
+  }, []);
 
   // Sliding Glass Lens for Tier-1 Workspace Switcher
   const workspaceLens = useSlidingLens(

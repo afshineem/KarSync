@@ -1,5 +1,5 @@
 import { db, generateContractId, generateExpenseId, generateGroupId, generateId, DEFAULT_PROJECT_ID } from '../db/db';
-import { pushContractLive, deleteContractLive, pushPaymentsLive, pushGroupLive, pushWorkerLive } from './realtimeSync';
+import { pushContractLive, deleteContractLive, pushPaymentsLive, pushGroupLive, pushWorkerLive, pushExpenseLive } from './realtimeSync';
 import { generateNextVoucherNumber } from './voucherNumberService';
 
 /**
@@ -1306,32 +1306,38 @@ export async function finalizeAndSubmitContractSettlement({
     `خالص قابل پرداخت این مرحله: ${settlementCalculation.netPayableAmount}\n` +
     `ریز متره احجام این مرحله:\n${itemsSummary}`;
 
-  // 3. Create Draft Expense in Accounting
+  // 3. Create Expense Voucher in Accounting (auto-mark paid & approved if zero-net final/empty settlement)
+  const netPayableVal = Number(settlementCalculation.netPayableAmount) || 0;
+  const grossWorkVal = Number(settlementCalculation.grossWorkAmount) || 0;
+  const isZeroNet = netPayableVal <= 0;
+  const shouldAutoComplete = !isInterim || (isZeroNet && grossWorkVal <= 0);
+  const shouldAutoApproveVoucher = isZeroNet && shouldAutoComplete;
+
   const expenseId = generateExpenseId();
   const draftExpenseRecord = {
     id: expenseId,
     projectId,
     title: `${titlePrefix} قرارداد: ${contract.title}${milestone ? ` (${milestone.title})` : ''}`,
     description: voucherDescription,
-    amount: settlementCalculation.netPayableAmount,
+    amount: netPayableVal,
     paidAmount: 0,
-    remainingAmount: settlementCalculation.netPayableAmount,
+    remainingAmount: netPayableVal,
     currency,
     expenseDate: dateStr,
     personId: contract.counterpartyId || null,
     counterpartyId: contract.counterpartyId || null,
     contractId: contract.id,
-    paymentStatus: 'unpaid',
-    status: 'draft',
-    approval_status: 'draft',
+    paymentStatus: isZeroNet ? 'paid' : 'unpaid',
+    status: shouldAutoApproveVoucher ? 'approved' : 'draft',
+    approval_status: shouldAutoApproveVoucher ? 'approved' : 'draft',
     voucherNumber,
     isContractSettlement: true,
-    isInterimSettlement: isInterim,
+    isInterimSettlement: shouldAutoComplete ? false : isInterim,
     settlementNumber: stageNumber,
     settlementData: {
       contractId: contract.id,
       stageNumber,
-      settlementType,
+      settlementType: shouldAutoComplete ? 'final' : settlementType,
       selectedMilestoneId: settlementCalculation.selectedMilestoneId || null,
       milestoneTitle: milestone?.title || null,
       rawDelayDays: settlementCalculation.rawDelayDays || 0,
@@ -1340,7 +1346,7 @@ export async function finalizeAndSubmitContractSettlement({
       isWaived: Boolean(settlementCalculation.isWaived),
       waiverReason: settlementCalculation.waiverReason || '',
       delayPenaltySubCode: '6103',
-      grossWorkAmount: settlementCalculation.grossWorkAmount,
+      grossWorkAmount: grossWorkVal,
       totalDelayPenalty: settlementCalculation.totalDelayPenalty,
       retentionAmount: settlementCalculation.retentionAmount || 0,
       insuranceAmount: settlementCalculation.insuranceAmount || 0,
@@ -1351,7 +1357,7 @@ export async function finalizeAndSubmitContractSettlement({
       totalAdvances: settlementCalculation.totalAdvances,
       totalBackcharges: settlementCalculation.totalBackcharges,
       totalExtraDeductions: settlementCalculation.totalExtraDeductions,
-      netPayableAmount: settlementCalculation.netPayableAmount
+      netPayableAmount: netPayableVal
     },
     paymentTransactions: [],
     created_by: userId || 'local_user',
@@ -1360,12 +1366,13 @@ export async function finalizeAndSubmitContractSettlement({
   };
 
   await db.expenses.put(draftExpenseRecord);
+  pushExpenseLive(draftExpenseRecord).catch(console.warn);
 
   // 4. Construct settlement record to append to contract.settlements
   const settlementRecord = {
     id: `stl_${Date.now()}`,
     settlementNumber: stageNumber,
-    settlementType,
+    settlementType: shouldAutoComplete ? 'final' : settlementType,
     date: dateStr,
     title: titlePrefix,
     selectedMilestoneId: settlementCalculation.selectedMilestoneId || null,
@@ -1377,7 +1384,7 @@ export async function finalizeAndSubmitContractSettlement({
     delayPenaltySubCode: '6103',
     notes: stageNotes,
     finalizedItems: settlementCalculation.finalizedItems,
-    grossWorkAmount: settlementCalculation.grossWorkAmount,
+    grossWorkAmount: grossWorkVal,
     crewGrossWageAddition: settlementCalculation.crewGrossWageAddition || 0,
     totalDelayPenalty: settlementCalculation.totalDelayPenalty,
     delayDays: settlementCalculation.delayDays || 0,
@@ -1392,10 +1399,10 @@ export async function finalizeAndSubmitContractSettlement({
     totalExtraDeductions: settlementCalculation.totalExtraDeductions,
     extraDeductions: settlementCalculation.extraDeductions || [],
     totalDeductions: settlementCalculation.totalDeductions,
-    netPayableAmount: settlementCalculation.netPayableAmount,
+    netPayableAmount: netPayableVal,
     paidAmount: 0,
-    remainingAmount: settlementCalculation.netPayableAmount,
-    paymentStatus: 'unpaid',
+    remainingAmount: netPayableVal,
+    paymentStatus: isZeroNet ? 'paid' : 'unpaid',
     paymentTransactions: [],
     voucherId: expenseId,
     voucherNumber,
@@ -1431,10 +1438,10 @@ export async function finalizeAndSubmitContractSettlement({
 
   // 5. Update Contract record in database
   let updatedContract;
-  if (isInterim) {
+  if (!shouldAutoComplete) {
     updatedContract = {
       ...contract,
-      status: 'active', // remains active!
+      status: 'active', // remains active for non-zero interim progress billings
       lastSettlementDate: dateStr,
       lastSettlementNumber: stageNumber,
       settlements: priorSettlements,
@@ -1446,7 +1453,7 @@ export async function finalizeAndSubmitContractSettlement({
       ...contract,
       status: 'completed',
       actualEndDate: dateStr,
-      finalPayableAmount: settlementCalculation.netPayableAmount,
+      finalPayableAmount: netPayableVal,
       voucherId: expenseId,
       voucherNumber,
       settlementDetails: settlementCalculation,
@@ -1461,7 +1468,7 @@ export async function finalizeAndSubmitContractSettlement({
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('workshop-contracts-sync', {
-      detail: { id: contractId, type: isInterim ? 'interim_settlement' : 'completed' }
+      detail: { id: contractId, type: !shouldAutoComplete ? 'interim_settlement' : 'completed' }
     }));
     window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
     window.dispatchEvent(new CustomEvent('karsync:accounting-sync'));
@@ -1472,6 +1479,95 @@ export async function finalizeAndSubmitContractSettlement({
     draftExpense: draftExpenseRecord,
     settlementRecord
   };
+}
+
+/**
+ * Self-heals already-submitted zero-amount contract settlements that were left
+ * stuck as 'active' / 'unpaid' / 'draft' before v1.0.1.
+ */
+export async function reconcileZeroContractSettlements() {
+  if (!db.contracts || !db.expenses) return 0;
+  let repairedCount = 0;
+  const now = new Date().toISOString();
+
+  const allContracts = await db.contracts.toArray();
+  for (const contract of allContracts) {
+    if (!contract || contract.deletedAt || contract.status === 'deleted') continue;
+    const settlements = Array.isArray(contract.settlements) ? contract.settlements : [];
+    if (settlements.length === 0) continue;
+
+    let contractChanged = false;
+    let shouldComplete = false;
+    let zeroVoucherIdsToApprove = [];
+
+    const updatedSettlements = settlements.map((stl) => {
+      const net = Number(stl.netPayableAmount ?? stl.remainingAmount) || 0;
+      const rem = Number(stl.remainingAmount ?? net) || 0;
+      const gross = Number(stl.grossWorkAmount) || 0;
+
+      let nextStl = stl;
+      if (net <= 0 && rem <= 0 && stl.paymentStatus !== 'paid') {
+        nextStl = { ...stl, paymentStatus: 'paid', remainingAmount: 0, updatedAt: now };
+        contractChanged = true;
+      }
+
+      if (stl.settlementType === 'final' || (net <= 0 && gross <= 0)) {
+        shouldComplete = true;
+        if (net <= 0 && stl.voucherId) {
+          zeroVoucherIdsToApprove.push(stl.voucherId);
+        }
+      }
+      return nextStl;
+    });
+
+    if (shouldComplete && contract.status === 'active') {
+      contractChanged = true;
+    }
+
+    if (contractChanged) {
+      const updatedContract = {
+        ...contract,
+        status: shouldComplete ? 'completed' : contract.status,
+        finalPayableAmount: shouldComplete && contract.finalPayableAmount == null ? 0 : contract.finalPayableAmount,
+        settlements: updatedSettlements,
+        updatedAt: now
+      };
+      await db.contracts.put(updatedContract);
+      pushContractLive(updatedContract).catch(() => {});
+      repairedCount++;
+    }
+
+    for (const vId of zeroVoucherIdsToApprove) {
+      try {
+        const exp = await db.expenses.get(vId);
+        if (
+          exp &&
+          exp.isContractSettlement &&
+          (Number(exp.amount) || 0) <= 0 &&
+          (exp.status === 'draft' || exp.approval_status === 'draft' || exp.paymentStatus !== 'paid')
+        ) {
+          const updatedExp = {
+            ...exp,
+            status: 'approved',
+            approval_status: 'approved',
+            paymentStatus: 'paid',
+            remainingAmount: 0,
+            updatedAt: now
+          };
+          await db.expenses.put(updatedExp);
+          pushExpenseLive(updatedExp).catch(() => {});
+        }
+      } catch (_) {}
+    }
+  }
+
+  if (repairedCount > 0 && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('workshop-contracts-sync'));
+    window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
+    window.dispatchEvent(new CustomEvent('karsync:accounting-sync'));
+  }
+
+  return repairedCount;
 }
 
 /**
