@@ -278,7 +278,8 @@ export async function performWorkspaceFactoryReset({ user }) {
       'karsync_calendar_type',
       'karsync_time_format',
       'karsync_timezone',
-      'karsync_number_format'
+      'karsync_number_format',
+      'workshop_auto_lock_minutes'
     ]);
 
     const allKeys = Object.keys(localStorage);

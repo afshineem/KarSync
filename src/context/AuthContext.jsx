@@ -306,11 +306,13 @@ export function AuthProvider({ children }) {
     setLinkLogin({ status: 'idle', error: null });
   };
 
-  // Inactivity Auto-Lock settings & state (persisted across refreshes & browser tabs)
+  // Inactivity Auto-Lock settings & state (persisted across refreshes, logouts & browser tabs)
   const [autoLockMinutes, setAutoLockMinutesState] = useState(() => {
     try {
       const saved = localStorage.getItem(AUTO_LOCK_MINUTES_KEY);
-      return saved !== null ? Number(saved) : 30; // default: 30 minutes
+      if (saved === null || saved === '') return 30;
+      const parsed = Number(saved);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30;
     } catch {
       return 30;
     }
@@ -346,9 +348,16 @@ export function AuthProvider({ children }) {
   const clearScreenLock = () => persistScreenLock(false);
 
   const setAutoLockMinutes = (minutes) => {
-    const val = Number(minutes);
+    const parsed = Number(minutes);
+    const val = Number.isFinite(parsed) && parsed >= 0 ? parsed : 30;
     setAutoLockMinutesState(val);
-    localStorage.setItem(AUTO_LOCK_MINUTES_KEY, String(val));
+    try {
+      localStorage.setItem(AUTO_LOCK_MINUTES_KEY, String(val));
+    } catch (_) {}
+    if (val === 0) {
+      clearScreenLock();
+      return;
+    }
     const now = Date.now();
     lastActivityRef.current = now;
     lastPersistedActivityRef.current = now;
@@ -458,6 +467,13 @@ export function AuthProvider({ children }) {
         const ts = Number(e.newValue);
         if (Number.isFinite(ts) && ts > lastActivityRef.current) {
           lastActivityRef.current = ts;
+        }
+      } else if (e.key === AUTO_LOCK_MINUTES_KEY) {
+        const parsed = e.newValue !== null && e.newValue !== '' ? Number(e.newValue) : NaN;
+        const nextVal = Number.isFinite(parsed) && parsed >= 0 ? parsed : 30;
+        setAutoLockMinutesState(nextVal);
+        if (nextVal === 0) {
+          setIsScreenLocked(false);
         }
       }
     };
