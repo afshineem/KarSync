@@ -61,7 +61,8 @@ import {
   Landmark,
   RotateCcw,
   CalendarDays,
-  BellRing
+  BellRing,
+  Printer
 } from 'lucide-react';
 import { TwoFactorModal } from './TwoFactorModal';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
@@ -73,6 +74,7 @@ import FinancialYearsModal from './accounting/FinancialYearsModal';
 import DataSyncSettingsTab from './accounting/DataSyncSettingsTab';
 import UsersSettingsTab from "./UsersSettingsTab";
 import NotificationsSettingsTab from './NotificationsSettingsTab';
+import { PrintSettingsTab } from './print/PrintSettingsTab';
 import { useAccounting } from '../hooks/useAccounting';
 import { LiquidGlassModal } from './ui/LiquidGlassModal';
 
@@ -250,6 +252,13 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
         icon: Cloud,
         color: 'text-sky-500',
         visible: canManageUsers
+      },
+      {
+        id: 'print',
+        label: language === 'fa' ? 'تنظیمات چاپ و PDF' : language === 'ku' ? 'ڕێکخستنی چاپ و PDF' : 'Print & PDF Settings',
+        icon: Printer,
+        color: 'text-sky-500',
+        visible: true
       },
       {
         id: 'shortcuts',
@@ -2021,6 +2030,11 @@ export default function GlobalSettingsModal({ isOpen, onClose, initialTab = 'gen
             {/* ---------------------------------------------------- */}
             {/* TAB: KEYBOARD SHORTCUTS */}
             {/* ---------------------------------------------------- */}
+            {/* ---------------------------------------------------- */}
+            {/* TAB: UNIFIED PRINT & PDF SETTINGS */}
+            {/* ---------------------------------------------------- */}
+            {activeTab === 'print' && <PrintSettingsTab />}
+
             {activeTab === 'shortcuts' && (
               <div className="space-y-6 w-full animate-in fade-in duration-150">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800">

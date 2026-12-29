@@ -298,8 +298,15 @@
 }
 
 /* Hide print-only elements on normal screen */
-.print-only {
+.print-only,
+.karsync-print-portal {
   display: none !important;
+}
+
+/* Pure grayscale preview & print filter for PrintDocument */
+.ks-print-grayscale {
+  filter: grayscale(100%) contrast(1.06);
+  -webkit-filter: grayscale(100%) contrast(1.06);
 }
 
 /* Print optimizations for PDF and paper printing */
@@ -307,6 +314,47 @@
   body {
     background: white !important;
     color: black !important;
+  }
+
+  /* KarSync Unified Isolated Print Engine (zero Liquid Glass / backdrop / modal leakage) */
+  body.is-printing-karsync > *:not(#karsync-print-portal) {
+    display: none !important;
+  }
+
+  body.is-printing-karsync #karsync-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    background: white !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.is-printing-karsync .ks-print-sheet {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: white !important;
+  }
+
+  body.is-printing-karsync .ks-print-table thead {
+    display: table-header-group !important;
+  }
+
+  body.is-printing-karsync .ks-print-table tr,
+  body.is-printing-karsync .ks-print-keep-together {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.is-printing-karsync .ks-print-grayscale {
+    filter: grayscale(100%) contrast(1.08) !important;
+    -webkit-filter: grayscale(100%) contrast(1.08) !important;
   }
   
   .no-print {
