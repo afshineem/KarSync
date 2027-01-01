@@ -192,17 +192,17 @@ export function ProjectSwitcher() {
 
   return (
     <>
-      <div className="relative inline-block text-start" ref={dropdownRef}>
+      <div className="relative inline-flex max-w-full min-w-0 text-start" ref={dropdownRef}>
         {/* Trigger Button (Compact Apple Liquid Glass Pill — 36px/40px height matching Navbar controls) */}
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className="h-9 sm:h-10 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-2xl bg-white/50 hover:bg-white/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-white/60 dark:border-white/10 shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.7)] dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)] backdrop-blur-2xl transition-all text-xs font-medium text-slate-800 dark:text-slate-100 group cursor-pointer"
+          className="h-9 sm:h-10 md:h-9 xl:h-10 max-w-full min-w-0 flex items-center gap-1.5 px-2.5 sm:px-3 md:px-2.5 xl:px-3 rounded-2xl bg-white/50 hover:bg-white/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border border-white/60 dark:border-white/10 shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.7)] dark:shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)] backdrop-blur-2xl transition-all text-xs font-medium text-slate-800 dark:text-slate-100 group cursor-pointer"
           title={currentProject?.name || c.selectProject}
         >
           <FolderKanban className="w-4 h-4 text-sky-600 dark:text-sky-400 group-hover:scale-110 transition-transform flex-shrink-0" />
           
-          <span className="font-bold max-w-[78px] sm:max-w-[110px] md:max-w-[130px] truncate text-xs leading-none">
+          <span className="font-bold md:hidden min-[900px]:inline max-w-[78px] sm:max-w-[110px] min-[900px]:max-w-[96px] lg:max-w-[120px] xl:max-w-[140px] truncate text-xs leading-none">
             {currentProject?.name || c.projectFallback}
           </span>
 

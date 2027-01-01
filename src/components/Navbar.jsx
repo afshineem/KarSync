@@ -133,27 +133,27 @@ export function Navbar({
         <div className="absolute inset-0 bg-white/55 dark:bg-slate-950/55 backdrop-blur-3xl backdrop-saturate-200 border-b border-slate-200/50 dark:border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:shadow-[0_4px_24px_0_rgba(0,0,0,0.4)] -z-10 pointer-events-none" />
         
         <div className="relative max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 gap-2">
+          <div className="flex md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-between h-16 gap-2 md:gap-3">
             
             {/* Logo & Brand */}
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0 min-w-0 max-w-full justify-self-start">
               <div className="flex items-center justify-center flex-shrink-0 transition-transform duration-200 hover:scale-105">
                 <KarSyncLogo size={36} variant="color" />
               </div>
               
-              <div className="md:hidden lg:block">
-                <h1 dir="ltr" className="font-black text-sm sm:text-base md:text-lg leading-tight tracking-tight flex items-center">
+              <div className="flex flex-col items-start md:hidden lg:flex min-w-0">
+                <h1 dir="ltr" className="font-black text-sm sm:text-base md:text-lg leading-tight tracking-tight inline-flex items-center">
                   <span className="text-[#0F1E36] dark:text-white">Kar</span>
                   <span className="text-[#0D9488] dark:text-[#2DD4BF]">Sync</span>
                 </h1>
-                <p className="hidden xl:block text-[11px] text-slate-500 dark:text-slate-400 leading-none mt-0.5">
+                <p className="hidden xl:block text-[11px] text-slate-500 dark:text-slate-400 leading-none mt-0.5 truncate max-w-full">
                   {c.appSubtitle}
                 </p>
               </div>
             </div>
 
             {/* Desktop Navigation Tabs (Apple iOS 26 Liquid Glass Sliding Lens Dock) */}
-            <div className="hidden md:flex flex-1 xl:flex-none items-center justify-center xl:absolute xl:left-1/2 xl:-translate-x-1/2 pointer-events-auto min-w-0">
+            <div className="hidden md:flex items-center justify-center justify-self-center pointer-events-auto">
               <nav
                 ref={desktopLens.containerRef}
                 className="relative flex items-center gap-1 lg:gap-1.5 ks-glass-dock-desktop p-1 lg:p-1.5 rounded-2xl"
@@ -233,8 +233,8 @@ export function Navbar({
             </div>
 
             {/* Right Controls: Compact ProjectSwitcher + AI Assistant + Notification Bell + Settings Dropdown Trigger */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 relative">
-              <div data-tour="project-switcher" className="inline-flex">
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 md:gap-1.5 xl:gap-2 min-w-0 max-w-full justify-self-end relative">
+              <div data-tour="project-switcher" className="inline-flex min-w-0 max-w-full">
                 <ProjectSwitcher />
               </div>
 
@@ -248,13 +248,13 @@ export function Navbar({
                 }}
                 title={c.aiAssistant}
                 aria-label={c.aiAssistant}
-                className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-2xl border border-indigo-400/40 dark:border-indigo-400/25 bg-gradient-to-tr from-indigo-500/15 via-purple-500/15 to-sky-500/15 hover:from-indigo-600 hover:via-purple-600 hover:to-sky-500 text-indigo-600 dark:text-indigo-300 hover:text-white backdrop-blur-md shadow-xs hover:shadow-md hover:shadow-indigo-500/25 transition-all duration-200 flex items-center justify-center group hover:scale-105 active:scale-95 cursor-pointer"
+                className="relative flex-shrink-0 w-9 h-9 sm:w-10 sm:h-10 md:w-9 md:h-9 xl:w-10 xl:h-10 rounded-2xl border border-indigo-400/40 dark:border-indigo-400/25 bg-gradient-to-tr from-indigo-500/15 via-purple-500/15 to-sky-500/15 hover:from-indigo-600 hover:via-purple-600 hover:to-sky-500 text-indigo-600 dark:text-indigo-300 hover:text-white backdrop-blur-md shadow-xs hover:shadow-md hover:shadow-indigo-500/25 transition-all duration-200 flex items-center justify-center group hover:scale-105 active:scale-95 cursor-pointer"
               >
-                <Sparkles className="w-4.5 h-4.5 sm:w-5 sm:h-5 transition-transform group-hover:rotate-12" />
+                <Sparkles className="w-4.5 h-4.5 sm:w-5 sm:h-5 md:w-4.5 md:h-4.5 xl:w-5 xl:h-5 transition-transform group-hover:rotate-12" />
               </button>
 
               {/* Notification Center Bell Button */}
-              <div className="relative">
+              <div className="relative flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -263,13 +263,13 @@ export function Navbar({
                   }}
                   title={c.notifications}
                   aria-label={c.notifications}
-                  className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-2xl border transition-all shadow-xs flex items-center justify-center group hover:scale-105 active:scale-95 ${
+                  className={`relative w-9 h-9 sm:w-10 sm:h-10 md:w-9 md:h-9 xl:w-10 xl:h-10 rounded-2xl border transition-all shadow-xs flex items-center justify-center group hover:scale-105 active:scale-95 ${
                     isNotificationDropdownOpen
                       ? 'ring-2 ring-sky-500 shadow-md border-transparent bg-sky-500/10 text-sky-600 dark:text-sky-400'
                       : 'bg-white/50 hover:bg-white/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border-white/60 dark:border-white/10 backdrop-blur-md text-slate-700 dark:text-slate-200'
                   }`}
                 >
-                  <Bell className={`w-4.5 h-4.5 sm:w-5 sm:h-5 transition-transform ${unreadCount > 0 ? 'group-hover:rotate-12' : ''}`} />
+                  <Bell className={`w-4.5 h-4.5 sm:w-5 sm:h-5 md:w-4.5 md:h-4.5 xl:w-5 xl:h-5 transition-transform ${unreadCount > 0 ? 'group-hover:rotate-12' : ''}`} />
 
                   {unreadCount > 0 && (
                     <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 border-2 border-white dark:border-slate-900 text-[10px] font-black text-white flex items-center justify-center leading-none shadow-xs">
@@ -289,7 +289,7 @@ export function Navbar({
               </div>
 
               {/* User Avatar & Settings Trigger Button */}
-              <div className="relative">
+              <div className="relative flex-shrink-0">
                 <button
                   type="button"
                   data-tour="settings-sync"
@@ -299,7 +299,7 @@ export function Navbar({
                   }}
                   title={user?.name || c.settings}
                   aria-label={user?.name || c.settings}
-                  className={`relative p-0.5 sm:p-1 rounded-2xl border transition-all shadow-xs flex items-center justify-center group hover:scale-105 active:scale-95 ${
+                  className={`relative p-0.5 sm:p-1 md:p-0.5 xl:p-1 rounded-2xl border transition-all shadow-xs flex items-center justify-center group hover:scale-105 active:scale-95 ${
                     isSettingsDropdownOpen
                       ? 'ring-2 ring-sky-500 shadow-md border-transparent'
                       : 'bg-white/50 hover:bg-white/80 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] border-white/60 dark:border-white/10 backdrop-blur-md'
@@ -309,10 +309,10 @@ export function Navbar({
                     <img 
                       src={user.avatar || user.photo || user.supabaseUser?.user_metadata?.avatar_url} 
                       alt={user?.name || c.userFallback} 
-                      className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shadow-xs border border-white/40 dark:border-white/10" 
+                      className="w-8 h-8 sm:w-9 sm:h-9 md:w-8 md:h-8 xl:w-9 xl:h-9 rounded-xl object-cover shadow-xs border border-white/40 dark:border-white/10" 
                     />
                   ) : (
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white font-black text-xs sm:text-sm flex items-center justify-center shadow-xs">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 md:w-8 md:h-8 xl:w-9 xl:h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-600 text-white font-black text-xs sm:text-sm md:text-xs xl:text-sm flex items-center justify-center shadow-xs">
                       {user?.name ? user.name.slice(0, 2).toUpperCase() : 'AZ'}
                     </div>
                   )}
