@@ -1003,6 +1003,9 @@ export function GeneralLedgerTable({
     } else if (tx.category === 'fiscal_opening') {
       categoryBadgeClass = 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/50 dark:border-emerald-700/70 font-black';
       shortCatLabel = language === 'ku' ? 'سەندی کردنەوە' : language === 'en' ? 'Opening Entry' : 'سند افتتاحیه';
+    } else if (tx.category === 'fiscal_opening_payroll') {
+      categoryBadgeClass = 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-200 border border-indigo-400/50 dark:border-indigo-700/70 font-black';
+      shortCatLabel = language === 'ku' ? 'کردنەوەی کارکرد' : language === 'en' ? 'Opening Payroll' : 'افتتاحیه کارکرد معوق';
     } else if (tx.category === 'fiscal_closing') {
       categoryBadgeClass = 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/50 dark:border-amber-700/70 font-black';
       shortCatLabel = language === 'ku' ? 'سەندی داخستن' : language === 'en' ? 'Closing Entry' : 'سند اختتامیه';
@@ -1051,6 +1054,8 @@ export function GeneralLedgerTable({
           tx.isFiscalEntry
             ? tx.fiscalEntryKind === 'closing'
               ? 'bg-amber-50/80 dark:bg-amber-950/35 border-amber-300/70 dark:border-amber-700/60 shadow-2xs'
+              : tx.fiscalEntryKind === 'opening_payroll'
+              ? 'bg-indigo-50/75 dark:bg-indigo-950/35 border-indigo-300/70 dark:border-indigo-700/60 shadow-2xs'
               : 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300/70 dark:border-emerald-700/60 shadow-2xs'
             : isSelected
             ? 'bg-emerald-50/85 dark:bg-emerald-950/40 border-emerald-400/70 dark:border-emerald-600/70 shadow-xs'
@@ -1221,6 +1226,9 @@ export function GeneralLedgerTable({
     } else if (tx.category === 'fiscal_opening') {
       categoryBadgeClass = 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 border border-emerald-400/50 dark:border-emerald-700/70 font-black';
       shortCatLabel = language === 'ku' ? 'سەندی کردنەوە' : language === 'en' ? 'Opening Entry' : 'سند افتتاحیه';
+    } else if (tx.category === 'fiscal_opening_payroll') {
+      categoryBadgeClass = 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-200 border border-indigo-400/50 dark:border-indigo-700/70 font-black';
+      shortCatLabel = language === 'ku' ? 'کردنەوەی کارکرد' : language === 'en' ? 'Opening Payroll' : 'افتتاحیه کارکرد معوق';
     } else if (tx.category === 'fiscal_closing') {
       categoryBadgeClass = 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-400/50 dark:border-amber-700/70 font-black';
       shortCatLabel = language === 'ku' ? 'سەندی داخستن' : language === 'en' ? 'Closing Entry' : 'سند اختتامیه';
@@ -1237,6 +1245,8 @@ export function GeneralLedgerTable({
           tx.isFiscalEntry
             ? tx.fiscalEntryKind === 'closing'
               ? 'bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-50 dark:hover:bg-amber-950/45'
+              : tx.fiscalEntryKind === 'opening_payroll'
+              ? 'bg-indigo-50/65 dark:bg-indigo-950/30 hover:bg-indigo-50 dark:hover:bg-indigo-950/45'
               : 'bg-emerald-50/60 dark:bg-emerald-950/25 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
             : isSelected
             ? 'bg-emerald-50/80 dark:bg-emerald-950/35'

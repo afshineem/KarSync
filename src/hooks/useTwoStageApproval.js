@@ -88,6 +88,36 @@ export function useTwoStageApproval() {
       updated.voucherNumber = permVoucher;
     }
 
+    // Automatically align linked internal payroll-deduction loan repayment sub-records
+    if (tableName === 'payments' && db.payments) {
+      try {
+        const linkedSubs = (await db.payments.toArray()).filter(
+          (p) =>
+            !p.deletedAt &&
+            p.type === 'loan_repayment' &&
+            p.source !== 'direct_cash' &&
+            String(p.settlementReceiptId || '') === String(cleanRecordId) &&
+            p.status !== 'approved'
+        );
+        const nowIso = new Date().toISOString();
+        const approverName = user?.full_name || user?.name || user?.username || 'Admin';
+        for (const sub of linkedSubs) {
+          await db.payments.update(sub.id, {
+            status: 'approved',
+            approval_status: 'approved',
+            approvedAt: nowIso,
+            approvedBy: approverName,
+            approved_at: nowIso,
+            approved_by: user?.id || user?.userId || 'admin',
+            approved_by_name: approverName,
+            updatedAt: nowIso
+          });
+        }
+      } catch (subErr) {
+        console.warn('Linked payroll loan deduction alignment notice:', subErr);
+      }
+    }
+
     try {
       if (tableName === 'expenses') {
         await pushExpenseLive(updated);
@@ -143,6 +173,37 @@ export function useTwoStageApproval() {
     }
 
     const results = await dbBatchApproveRecords(items, user);
+
+    // Align linked internal payroll-deduction loan repayment sub-records for any approved settlements
+    const approvedPaymentIds = new Set(
+      items.filter((i) => i.tableName === 'payments').map((i) => String(i.recordId))
+    );
+    if (approvedPaymentIds.size > 0 && db.payments) {
+      try {
+        const linkedSubs = (await db.payments.toArray()).filter(
+          (p) =>
+            !p.deletedAt &&
+            p.type === 'loan_repayment' &&
+            p.source !== 'direct_cash' &&
+            approvedPaymentIds.has(String(p.settlementReceiptId || '')) &&
+            p.status !== 'approved'
+        );
+        const nowIso = new Date().toISOString();
+        const approverName = user?.full_name || user?.name || user?.username || 'Admin';
+        for (const sub of linkedSubs) {
+          await db.payments.update(sub.id, {
+            status: 'approved',
+            approval_status: 'approved',
+            approvedAt: nowIso,
+            approvedBy: approverName,
+            approved_at: nowIso,
+            approved_by: user?.id || user?.userId || 'admin',
+            approved_by_name: approverName,
+            updatedAt: nowIso
+          });
+        }
+      } catch (_) {}
+    }
 
     try {
       await Promise.allSettled([

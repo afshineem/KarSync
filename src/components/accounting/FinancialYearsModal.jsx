@@ -24,7 +24,9 @@ import {
   TrendingDown,
   Eye,
   History,
-  Layers
+  Layers,
+  Users,
+  Receipt
 } from 'lucide-react';
 import { db } from '../../db/db';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -157,7 +159,22 @@ const COPY = {
     btnConfirmDelete: 'تایید حذف دوره',
     errorGeneric: 'خطا در انجام عملیات سال مالی',
     presetPrefix: 'سال',
-    noAccounts: 'هیچ حساب بانکی یا صندوقی ثبت نشده است.'
+    noAccounts: 'هیچ حساب بانکی یا صندوقی ثبت نشده است.',
+    unsettledPayrollLabel: 'کارکردهای تسویه‌نشده (انتقال به سال بعد)',
+    unsettledPayrollTitle: 'کارکردهای تسویه‌نشده پرسنل (منتقل‌شونده به اول دوره سال جدید)',
+    unsettledPayrollSubtitle: 'این کارکردها و مساعده‌های باز تسویه‌نشده، به عنوان مانده اول دوره به سال مالی بعدی منتقل می‌شوند تا هنگام تسویه در سال جدید محفوظ بمانند.',
+    unsettledPayrollNone: 'همه کارکردهای پرسنل تا پایان این دوره تسویه شده‌اند و معوقه‌ای برای انتقال به سال بعد وجود ندارد.',
+    unpaidExpensesLabel: 'فاکتورها و صورت‌وضعیت‌های پرداخت‌نشده',
+    colWorker: 'پرسنل',
+    colDaysLogs: 'روز / ثبت',
+    colGrossWage: 'ناخالص کارکرد',
+    colOpenAdvances: 'مساعده باز',
+    colCarryNet: 'مانده قابل انتقال',
+    totalCarryPayrollLabel: 'جمع خالص مطالبات معوق پرسنل (اول دوره جدید)',
+    workersCountUnit: (n) => `${n} نفر`,
+    logsCountUnit: (n) => `${n} ثبت`,
+    daysUnit: 'روز',
+    draftListTitle: 'لیست اسناد موقت شناسایی‌شده:'
   },
   ku: {
     modalTitle: 'بەڕێوەبردنی ساڵ و خولە داراییەکان',
@@ -262,7 +279,22 @@ const COPY = {
     btnConfirmDelete: 'پەسەندکردنی سڕینەوە',
     errorGeneric: 'هەڵە لە جێبەجێکردنی کرداری ساڵی دارایی',
     presetPrefix: 'ساڵی',
-    noAccounts: 'هیچ هەژمار یان سندوقێک تۆمار نەکراوە.'
+    noAccounts: 'هیچ هەژمار یان سندوقێک تۆمار نەکراوە.',
+    unsettledPayrollLabel: 'کارکردە پاکتاونەکراوەکان (گواستنەوە بۆ ساڵی نوێ)',
+    unsettledPayrollTitle: 'کارکردە پاکتاونەکراوەکانی کارمەندان (بۆ باڵانسی سەرەتایی ساڵی نوێ)',
+    unsettledPayrollSubtitle: 'ئەم کارکرد و پێشەکییانە وەک باڵانسی سەرەتایی دەگوازرێنەوە بۆ ساڵی دارایی داهاتوو تا لە کاتی پاکتاوکردندا پارێزراو بن.',
+    unsettledPayrollNone: 'هەموو کارکردەکانی کارمەندان تا کۆتایی ئەم خولە پاکتاو کراون و هیچ قەرزێکی ماوە نییە.',
+    unpaidExpensesLabel: 'پسووڵە و خەرجییە نەدراوەکان',
+    colWorker: 'کارمەند',
+    colDaysLogs: 'ڕۆژ / تۆمار',
+    colGrossWage: 'کۆی گشتی کارکرد',
+    colOpenAdvances: 'پێشەکی کراوە',
+    colCarryNet: 'باڵانسی گوازراوە',
+    totalCarryPayrollLabel: 'کۆی پوختی مافی کارمەندان (سەرەتای ساڵی نوێ)',
+    workersCountUnit: (n) => `${n} کەس`,
+    logsCountUnit: (n) => `${n} تۆمار`,
+    daysUnit: 'ڕۆژ',
+    draftListTitle: 'لیستی بەڵگە کاتییە دۆزراوەکان:'
   },
   en: {
     modalTitle: 'Fiscal Years & Accounting Periods',
@@ -367,7 +399,22 @@ const COPY = {
     btnConfirmDelete: 'Confirm Delete',
     errorGeneric: 'Error executing fiscal year action',
     presetPrefix: 'FY',
-    noAccounts: 'No cashboxes or bank accounts defined.'
+    noAccounts: 'No cashboxes or bank accounts defined.',
+    unsettledPayrollLabel: 'Unsettled Payroll (Carried Forward)',
+    unsettledPayrollTitle: 'Unsettled Personnel Work Logs (Carried into Next Year Opening)',
+    unsettledPayrollSubtitle: 'These unsettled work logs and open advances are carried forward into the next fiscal year opening balances so nothing is lost when settled next year.',
+    unsettledPayrollNone: 'All personnel work logs through period end are settled with zero pending carry-over.',
+    unpaidExpensesLabel: 'Unpaid Invoices / Contracts',
+    colWorker: 'Personnel',
+    colDaysLogs: 'Days / Logs',
+    colGrossWage: 'Gross Earned',
+    colOpenAdvances: 'Open Advances',
+    colCarryNet: 'Net Carried Over',
+    totalCarryPayrollLabel: 'Total Accrued Payroll Payable (Next Opening)',
+    workersCountUnit: (n) => `${n} workers`,
+    logsCountUnit: (n) => `${n} logs`,
+    daysUnit: 'days',
+    draftListTitle: 'Detected Unapproved Draft Vouchers:'
   }
 };
 
@@ -1331,29 +1378,66 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
                 </div>
 
                 {auditSummary.draftCount > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-rose-200/70 dark:border-rose-800/50 text-xs">
-                    {[
-                      { label: txt.draftBreakdownIncomes, val: auditSummary.draftBreakdown.incomes },
-                      { label: txt.draftBreakdownExpenses, val: auditSummary.draftBreakdown.expenses },
-                      { label: txt.draftBreakdownPayments, val: auditSummary.draftBreakdown.payments },
-                      { label: txt.draftBreakdownTransfers, val: auditSummary.draftBreakdown.transfers },
-                      { label: txt.draftBreakdownLoans, val: auditSummary.draftBreakdown.loans }
-                    ].map((b) => (
-                      <div key={b.label} className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 text-center">
-                        <div className="text-sm font-black font-mono text-rose-600 dark:text-rose-400">{b.val}</div>
-                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{b.label}</div>
+                  <div className="space-y-3 pt-2 border-t border-rose-200/70 dark:border-rose-800/50 text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {[
+                        { label: txt.draftBreakdownIncomes, val: auditSummary.draftBreakdown.incomes },
+                        { label: txt.draftBreakdownExpenses, val: auditSummary.draftBreakdown.expenses },
+                        { label: txt.draftBreakdownPayments, val: auditSummary.draftBreakdown.payments },
+                        { label: txt.draftBreakdownTransfers, val: auditSummary.draftBreakdown.transfers }
+                      ].map((b) => (
+                        <div key={b.label} className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 text-center">
+                          <div className="text-sm font-black font-mono text-rose-600 dark:text-rose-400">{b.val}</div>
+                          <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">{b.label}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {Array.isArray(auditSummary.draftItems) && auditSummary.draftItems.length > 0 && (
+                      <div className="p-3 rounded-2xl bg-white/75 dark:bg-slate-900/70 border border-rose-200/60 dark:border-rose-900/50 space-y-1.5">
+                        <div className="text-[10px] font-black text-rose-700 dark:text-rose-300">{txt.draftListTitle}</div>
+                        <div className="max-h-32 overflow-y-auto divide-y divide-rose-100/70 dark:divide-rose-900/40">
+                          {auditSummary.draftItems.slice(0, 8).map((item) => (
+                            <div key={`${item.tableName}_${item.id}`} className="py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-700 dark:text-rose-300 shrink-0">
+                                  {item.voucherNumber}
+                                </span>
+                                <span className="font-bold text-slate-700 dark:text-slate-200 truncate">{item.title}</span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 font-mono">
+                                <span className="text-[10px] text-slate-400">{item.date}</span>
+                                <span className="font-black text-slate-900 dark:text-white">
+                                  {formatAmount(item.amount, auditSummary.currency)}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    ))}
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* 4 Audit Metrics */}
+              {/* 5 Audit Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-4 rounded-2xl ks-glass-card">
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.periodTxCountLabel}</div>
                   <div className="text-xl font-black text-slate-900 dark:text-white font-mono mt-1">
                     {auditSummary.totalPeriodTransactions}
+                  </div>
+                </div>
+                <div className="p-4 rounded-2xl ks-glass-card border border-indigo-200/70 dark:border-indigo-800/60">
+                  <div className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{txt.unsettledPayrollLabel}</span>
+                  </div>
+                  <div className="text-xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">
+                    {txt.workersCountUnit(auditSummary.unsettledPayrollCarryOver?.workersCount || 0)}
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                    {formatAmount(auditSummary.unsettledPayrollCarryOver?.totalNetPayable || 0, auditSummary.currency)}{' '}
+                    {getCurrencySymbol(auditSummary.currency, language)}
                   </div>
                 </div>
                 <div className="p-4 rounded-2xl ks-glass-card">
@@ -1363,17 +1447,12 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
                   </div>
                   <div className="text-[10px] text-slate-400 font-mono">
                     {formatAmount(auditSummary.openChequesAmount, auditSummary.currency)} {getCurrencySymbol(auditSummary.currency, language)}
-                  </div>
-                </div>
-                <div className="p-4 rounded-2xl ks-glass-card">
-                  <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.overdueChequesLabel}</div>
-                  <div className={`text-xl font-black font-mono mt-1 ${auditSummary.overdueChequesCount > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                    {auditSummary.overdueChequesCount}
+                    {auditSummary.overdueChequesCount > 0 ? ` • ${txt.overdueChequesLabel}: ${auditSummary.overdueChequesCount}` : ''}
                   </div>
                 </div>
                 <div className="p-4 rounded-2xl ks-glass-card">
                   <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{txt.openLoansLabel}</div>
-                  <div className="text-xl font-black text-indigo-600 dark:text-indigo-400 font-mono mt-1">
+                  <div className="text-xl font-black text-amber-600 dark:text-amber-400 font-mono mt-1">
                     {auditSummary.openLoansCount}
                   </div>
                   <div className="text-[10px] text-slate-400 font-mono">
@@ -1381,119 +1460,218 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
                   </div>
                 </div>
               </div>
+
+              {(auditSummary.unpaidExpensesCarryOver?.count || 0) > 0 && (
+                <div className="p-3.5 rounded-2xl ks-glass-card flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                    <Receipt className="w-4 h-4 text-purple-500 shrink-0" />
+                    <span>{txt.unpaidExpensesLabel}</span>
+                    <span className="px-2 py-0.5 rounded-lg bg-purple-500/15 text-purple-700 dark:text-purple-300 font-mono text-[10px]">
+                      {auditSummary.unpaidExpensesCarryOver.count}
+                    </span>
+                  </div>
+                  <span className="font-mono font-black text-purple-700 dark:text-purple-300">
+                    {formatAmount(auditSummary.unpaidExpensesCarryOver.totalRemaining, auditSummary.currency)}{' '}
+                    {getCurrencySymbol(auditSummary.currency, language)}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
-            /* STEP 2: Closing Balances Preview + P&L Carry-Over + Final Confirm */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* 7 cols: Accounts Ending Balance Table */}
-              <div className="lg:col-span-7 p-4 sm:p-5 rounded-3xl ks-glass-card space-y-3">
-                <h4 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-2">
-                  <Landmark className="w-4 h-4 text-sky-500" />
-                  <span>{txt.closingAccountsTitle}</span>
-                </h4>
+            /* STEP 2: Closing Balances Preview + Unsettled Payroll Carry-Over + P&L + Final Confirm */
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* 7 cols: Accounts Ending Balance Table */}
+                <div className="lg:col-span-7 p-4 sm:p-5 rounded-3xl ks-glass-card space-y-3">
+                  <h4 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-2">
+                    <Landmark className="w-4 h-4 text-sky-500" />
+                    <span>{txt.closingAccountsTitle}</span>
+                  </h4>
 
-                {auditSummary.accountRows.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center">{txt.noAccounts}</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                          <th className="py-2 text-start font-bold">{txt.colAccount}</th>
-                          <th className="py-2 text-end font-bold">{txt.colOpening}</th>
-                          <th className="py-2 text-end font-bold">{txt.colTurnover}</th>
-                          <th className="py-2 text-end font-bold">{txt.colClosing}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                        {auditSummary.accountRows.map((row) => {
-                          const net = (row.periodInflow || 0) - (row.periodOutflow || 0);
-                          return (
-                            <tr key={row.accountId} className="hover:bg-white/60 dark:hover:bg-slate-800/40">
-                              <td className="py-2.5 font-bold text-slate-800 dark:text-slate-200">{row.name}</td>
-                              <td className="py-2.5 text-end font-mono text-slate-500 dark:text-slate-400">
-                                {formatAmount(row.openingBalance, auditSummary.currency)}
-                              </td>
-                              <td className={`py-2.5 text-end font-mono font-bold ${net >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                                {net >= 0 ? '+' : ''}{formatAmount(net, auditSummary.currency)}
-                              </td>
-                              <td className="py-2.5 text-end font-mono font-black text-slate-900 dark:text-white">
-                                {formatAmount(row.balance, auditSummary.currency)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                  {auditSummary.accountRows.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-4 text-center">{txt.noAccounts}</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                            <th className="py-2 text-start font-bold">{txt.colAccount}</th>
+                            <th className="py-2 text-end font-bold">{txt.colOpening}</th>
+                            <th className="py-2 text-end font-bold">{txt.colTurnover}</th>
+                            <th className="py-2 text-end font-bold">{txt.colClosing}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                          {auditSummary.accountRows.map((row) => {
+                            const net = (row.periodInflow || 0) - (row.periodOutflow || 0);
+                            return (
+                              <tr key={row.accountId} className="hover:bg-white/60 dark:hover:bg-slate-800/40">
+                                <td className="py-2.5 font-bold text-slate-800 dark:text-slate-200">{row.name}</td>
+                                <td className="py-2.5 text-end font-mono text-slate-500 dark:text-slate-400">
+                                  {formatAmount(row.openingBalance, auditSummary.currency)}
+                                </td>
+                                <td className={`py-2.5 text-end font-mono font-bold ${net >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                  {net >= 0 ? '+' : ''}{formatAmount(net, auditSummary.currency)}
+                                </td>
+                                <td className="py-2.5 text-end font-mono font-black text-slate-900 dark:text-white">
+                                  {formatAmount(row.balance, auditSummary.currency)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-600 dark:text-slate-300">{txt.totalCashBankLabel}</span>
+                    <span className="font-mono font-black text-sm text-sky-600 dark:text-sky-400">
+                      {formatAmount(auditSummary.totalCashAndBank, auditSummary.currency)} {getCurrencySymbol(auditSummary.currency, language)}
+                    </span>
                   </div>
-                )}
+                </div>
 
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-600 dark:text-slate-300">{txt.totalCashBankLabel}</span>
-                  <span className="font-mono font-black text-sm text-sky-600 dark:text-sky-400">
-                    {formatAmount(auditSummary.totalCashAndBank, auditSummary.currency)} {getCurrencySymbol(auditSummary.currency, language)}
-                  </span>
+                {/* 5 cols: P&L + Retained Earnings + Closing Notes */}
+                <div className="lg:col-span-5 space-y-4">
+                  <div className="p-4 sm:p-5 rounded-3xl ks-glass-card space-y-2.5 text-xs">
+                    <h4 className="font-black text-slate-800 dark:text-white flex items-center gap-2 pb-1">
+                      {auditSummary.netProfitLoss >= 0 ? (
+                        <TrendingUp className="w-4 h-4 text-emerald-500" />
+                      ) : (
+                        <TrendingDown className="w-4 h-4 text-rose-500" />
+                      )}
+                      <span>{txt.pnlSummaryTitle}</span>
+                    </h4>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{txt.totalIncomeLabel}</span>
+                      <span className="font-mono font-bold text-emerald-600">{formatAmount(auditSummary.totalIncome, auditSummary.currency)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{txt.totalExpenseLabel}</span>
+                      <span className="font-mono font-bold text-rose-500">{formatAmount(auditSummary.totalExpense, auditSummary.currency)}</span>
+                    </div>
+                    <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-800 font-black">
+                      <span className="text-slate-800 dark:text-white">{txt.netProfitLossLabel}</span>
+                      <span className={`font-mono ${auditSummary.netProfitLoss >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                        {formatAmount(auditSummary.netProfitLoss, auditSummary.currency)} {getCurrencySymbol(auditSummary.currency, language)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[11px] text-slate-500">
+                      <span>{txt.retainedBeforeLabel}</span>
+                      <span className="font-mono">{formatAmount(auditSummary.retainedEarningsBefore, auditSummary.currency)}</span>
+                    </div>
+                    <div className="flex justify-between text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                      <span>{txt.retainedAfterLabel}</span>
+                      <span className="font-mono">{formatAmount(auditSummary.retainedEarningsAfter, auditSummary.currency)}</span>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-3xl ks-glass-card space-y-3">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {txt.closingNotesLabel}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={closingNotes}
+                      onChange={(e) => setClosingNotes(e.target.value)}
+                      placeholder={txt.closingNotesPlaceholder}
+                      className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 resize-none outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoInitNext}
+                        onChange={(e) => setAutoInitNext(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 rounded accent-amber-600"
+                      />
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 leading-relaxed">
+                        {txt.autoInitNextYearLabel}
+                      </span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
-              {/* 5 cols: P&L + Retained Earnings + Closing Notes */}
-              <div className="lg:col-span-5 space-y-4">
-                <div className="p-4 sm:p-5 rounded-3xl ks-glass-card space-y-2.5 text-xs">
-                  <h4 className="font-black text-slate-800 dark:text-white flex items-center gap-2 pb-1">
-                    {auditSummary.netProfitLoss >= 0 ? (
-                      <TrendingUp className="w-4 h-4 text-emerald-500" />
-                    ) : (
-                      <TrendingDown className="w-4 h-4 text-rose-500" />
-                    )}
-                    <span>{txt.pnlSummaryTitle}</span>
-                  </h4>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{txt.totalIncomeLabel}</span>
-                    <span className="font-mono font-bold text-emerald-600">{formatAmount(auditSummary.totalIncome, auditSummary.currency)}</span>
+              {/* Unsettled Personnel Work Logs Carry-Over Section */}
+              <div className="p-4 sm:p-5 rounded-3xl ks-glass-card border border-indigo-200/70 dark:border-indigo-800/60 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-2">
+                      <Users className="w-4 h-4 text-indigo-500" />
+                      <span>{txt.unsettledPayrollTitle}</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {txt.unsettledPayrollSubtitle}
+                    </p>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">{txt.totalExpenseLabel}</span>
-                    <span className="font-mono font-bold text-rose-500">{formatAmount(auditSummary.totalExpense, auditSummary.currency)}</span>
-                  </div>
-                  <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-800 font-black">
-                    <span className="text-slate-800 dark:text-white">{txt.netProfitLossLabel}</span>
-                    <span className={`font-mono ${auditSummary.netProfitLoss >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
-                      {formatAmount(auditSummary.netProfitLoss, auditSummary.currency)} {getCurrencySymbol(auditSummary.currency, language)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-[11px] text-slate-500">
-                    <span>{txt.retainedBeforeLabel}</span>
-                    <span className="font-mono">{formatAmount(auditSummary.retainedEarningsBefore, auditSummary.currency)}</span>
-                  </div>
-                  <div className="flex justify-between text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
-                    <span>{txt.retainedAfterLabel}</span>
-                    <span className="font-mono">{formatAmount(auditSummary.retainedEarningsAfter, auditSummary.currency)}</span>
-                  </div>
+                  {(auditSummary.unsettledPayrollCarryOver?.workersCount || 0) > 0 && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="px-2.5 py-1 rounded-xl bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-[11px] font-extrabold">
+                        {txt.workersCountUnit(auditSummary.unsettledPayrollCarryOver.workersCount)}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-mono font-bold">
+                        {txt.logsCountUnit(auditSummary.unsettledPayrollCarryOver.totalLogsCount)}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="p-4 rounded-3xl ks-glass-card space-y-3">
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    {txt.closingNotesLabel}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={closingNotes}
-                    onChange={(e) => setClosingNotes(e.target.value)}
-                    placeholder={txt.closingNotesPlaceholder}
-                    className="w-full px-3 py-2 rounded-2xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 resize-none outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                  <label className="flex items-start gap-2.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoInitNext}
-                      onChange={(e) => setAutoInitNext(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 rounded accent-amber-600"
-                    />
-                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 leading-relaxed">
-                      {txt.autoInitNextYearLabel}
-                    </span>
-                  </label>
-                </div>
+                {!auditSummary.unsettledPayrollCarryOver?.items?.length ? (
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold py-2">
+                    {txt.unsettledPayrollNone}
+                  </p>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto max-h-56 overflow-y-auto">
+                      <table className="w-full text-xs">
+                        <thead className="sticky top-0 bg-white/95 dark:bg-slate-900/95">
+                          <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                            <th className="py-2 text-start font-bold">{txt.colWorker}</th>
+                            <th className="py-2 text-center font-bold">{txt.colDaysLogs}</th>
+                            <th className="py-2 text-end font-bold">{txt.colGrossWage}</th>
+                            <th className="py-2 text-end font-bold">{txt.colOpenAdvances}</th>
+                            <th className="py-2 text-end font-bold">{txt.colCarryNet}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                          {auditSummary.unsettledPayrollCarryOver.items.map((w) => (
+                            <tr key={w.workerId} className="hover:bg-white/60 dark:hover:bg-slate-800/40">
+                              <td className="py-2 font-bold text-slate-800 dark:text-slate-200">
+                                <div>{w.workerName}</div>
+                                {w.firstLogDate && w.lastLogDate && (
+                                  <div className="text-[10px] font-mono font-normal text-slate-400">
+                                    {w.firstLogDate} → {w.lastLogDate}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-2 text-center font-mono text-slate-600 dark:text-slate-300">
+                                {w.effectiveDays} {txt.daysUnit}
+                                <span className="text-[10px] text-slate-400 block">({w.logsCount})</span>
+                              </td>
+                              <td className="py-2 text-end font-mono text-slate-700 dark:text-slate-200">
+                                {formatAmount(w.grossWages, auditSummary.currency)}
+                              </td>
+                              <td className="py-2 text-end font-mono text-amber-600 dark:text-amber-400">
+                                {formatAmount(w.openAdvances, auditSummary.currency)}
+                              </td>
+                              <td className={`py-2 text-end font-mono font-black ${w.netDue >= 0 ? 'text-indigo-700 dark:text-indigo-300' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                {formatAmount(w.netDue, auditSummary.currency)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-600 dark:text-slate-300">{txt.totalCarryPayrollLabel}</span>
+                      <span className="font-mono font-black text-sm text-indigo-600 dark:text-indigo-400">
+                        {formatAmount(auditSummary.unsettledPayrollCarryOver.totalNetPayable, auditSummary.currency)}{' '}
+                        {getCurrencySymbol(auditSummary.currency, language)}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -1681,6 +1859,41 @@ export default function FinancialYearsModal({ isOpen = true, onClose, embedded =
               ))}
             </div>
           </div>
+
+          {Array.isArray(snapshotTarget.closingSnapshot.unsettledPayrollCarryOver?.items) &&
+            snapshotTarget.closingSnapshot.unsettledPayrollCarryOver.items.length > 0 && (
+              <div className="p-4 rounded-3xl ks-glass-card border border-indigo-200/70 dark:border-indigo-800/60 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-2">
+                    <Users className="w-4 h-4 text-indigo-500" />
+                    <span>{txt.unsettledPayrollTitle}</span>
+                  </h4>
+                  <span className="font-mono text-xs font-black text-indigo-600 dark:text-indigo-400">
+                    {formatAmount(
+                      snapshotTarget.closingSnapshot.unsettledPayrollCarryOver.totalNetPayable,
+                      snapshotTarget.closingSnapshot.currency
+                    )}{' '}
+                    {getCurrencySymbol(snapshotTarget.closingSnapshot.currency, language)}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs max-h-48 overflow-y-auto">
+                  {snapshotTarget.closingSnapshot.unsettledPayrollCarryOver.items.map((w) => (
+                    <div key={w.workerId} className="py-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-bold text-slate-800 dark:text-slate-200">{w.workerName}</span>
+                        <span className="text-[10px] text-slate-400 ms-2 font-mono">
+                          ({w.effectiveDays} {txt.daysUnit} • {w.logsCount})
+                        </span>
+                      </div>
+                      <span className="font-mono font-black text-indigo-700 dark:text-indigo-300 shrink-0">
+                        {formatAmount(w.netDue, snapshotTarget.closingSnapshot.currency)}{' '}
+                        {getCurrencySymbol(snapshotTarget.closingSnapshot.currency, language)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
           {snapshotTarget.closingNotes && (
             <div className="p-3.5 rounded-2xl ks-glass-card text-xs text-slate-600 dark:text-slate-300">

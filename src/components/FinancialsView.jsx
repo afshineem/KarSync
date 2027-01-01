@@ -2147,6 +2147,52 @@ export function FinancialsView() {
             </div>
           </div>
 
+          {/* Opening Payroll Carry-Over Banner (when current FY inherited unsettled work from prior year) */}
+          {selectedFinancialYear?.openingSnapshot?.unsettledPayrollOpening &&
+            (Number(selectedFinancialYear.openingSnapshot.unsettledPayrollOpening.workersCount) > 0) && (() => {
+              const opPay = selectedFinancialYear.openingSnapshot.unsettledPayrollOpening;
+              const srcTitle = selectedFinancialYear.openingSnapshot.sourceYearTitle || '';
+              const fyStart = selectedFinancialYear.startDate || '';
+              const stillPendingCarryWorkers = workerFinancials.filter((wf) =>
+                (wf.unsettledLogs || []).some((l) => l.date && String(l.date).slice(0, 10) < fyStart)
+              );
+              const stillPendingCarryCount = stillPendingCarryWorkers.length;
+
+              return (
+                <div className="p-4 rounded-3xl bg-indigo-50/85 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-start sm:items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                      <Users className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="font-black text-indigo-950 dark:text-indigo-200">
+                        {language === 'ku'
+                          ? `کارکردە پاکتاونەکراوەکانی سەرەتای خول (گوازراوە لە ${srcTitle})`
+                          : language === 'en'
+                          ? `Opening Unsettled Payroll Carried Over from ${srcTitle}`
+                          : `کارکردهای تسویه‌نشده اول دوره (منتقل‌شده از ${srcTitle})`}
+                      </div>
+                      <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 mt-0.5">
+                        {language === 'ku'
+                          ? `${opPay.workersCount} کارمەند (${opPay.totalLogsCount} تۆمار) لە کۆتایی ساڵی پێشووەوە گوازراونەتەوە • ${stillPendingCarryCount} کەس هێشتا ماون بۆ پاکتاو`
+                          : language === 'en'
+                          ? `${opPay.workersCount} worker(s) (${opPay.totalLogsCount} logs) carried into opening balance • ${stillPendingCarryCount} still awaiting settlement`
+                          : `${opPay.workersCount} نفر (${opPay.totalLogsCount} ثبت کارکرد) به مانده اول دوره منتقل شدند • ${stillPendingCarryCount} نفر در انتظار تسویه در سال جاری`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-end shrink-0">
+                    <span className="text-[10px] font-bold text-indigo-700/70 dark:text-indigo-300/70 block">
+                      {language === 'ku' ? 'باڵانسی سەرەتایی' : language === 'en' ? 'Opening Payable' : 'مانده افتتاحیه کارکردها'}
+                    </span>
+                    <span className="font-mono font-black text-sm text-indigo-700 dark:text-indigo-300">
+                      {formatCurrency(opPay.totalNetPayable || 0, currency, language)}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
           {/* Workers Content Canvas */}
           {displayedWorkers.length === 0 ? (
             <div className="p-12 text-center text-slate-400 rounded-3xl bg-white/70 dark:bg-slate-900/70 border border-white/60 dark:border-white/10 text-xs">
@@ -2157,6 +2203,11 @@ export function FinancialsView() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {displayedWorkers.map((wf) => {
                 const isSettled = wf.netBalanceDue <= 0;
+                const fyStart = selectedFinancialYear?.startDate || '';
+                const priorUnsettledLogs = fyStart
+                  ? (wf.unsettledLogs || []).filter((l) => l.date && String(l.date).slice(0, 10) < fyStart)
+                  : [];
+                const hasPriorYearCarry = priorUnsettledLogs.length > 0;
                 return (
                   <div
                     key={wf.worker.id}
@@ -2182,14 +2233,25 @@ export function FinancialsView() {
                       </div>
 
                       {/* Status Badge */}
-                      <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 ${
-                        isSettled
-                          ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60'
-                          : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60'
-                      }`}>
-                        {isSettled ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                        <span>{isSettled ? c.fullSettled : c.hasDue}</span>
-                      </span>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 ${
+                          isSettled
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60'
+                            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 border border-amber-200/60 dark:border-amber-800/60'
+                        }`}>
+                          {isSettled ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          <span>{isSettled ? c.fullSettled : c.hasDue}</span>
+                        </span>
+                        {hasPriorYearCarry && (
+                          <span className="px-2 py-0.5 rounded-lg text-[9px] font-extrabold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-400/40">
+                            {language === 'ku'
+                              ? `مانەوەی ساڵی پێشوو (${priorUnsettledLogs.length})`
+                              : language === 'en'
+                              ? `Prior FY Carry (${priorUnsettledLogs.length})`
+                              : `اول دوره سال قبل (${priorUnsettledLogs.length})`}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Breakdown Capsule */}
@@ -2268,6 +2330,10 @@ export function FinancialsView() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {displayedWorkers.map((wf) => {
                 const isSettled = wf.netBalanceDue <= 0;
+                const fyStart = selectedFinancialYear?.startDate || '';
+                const priorUnsettledCount = fyStart
+                  ? (wf.unsettledLogs || []).filter((l) => l.date && String(l.date).slice(0, 10) < fyStart).length
+                  : 0;
                 return (
                   <div
                     key={wf.worker.id}
@@ -2278,12 +2344,23 @@ export function FinancialsView() {
                         {wf.worker.name?.charAt(0) || 'W'}
                       </div>
                       <div className="min-w-0">
-                        <h4 
-                          onClick={() => openWorkerProfile(wf.worker.id)}
-                          className="font-black text-slate-900 dark:text-white text-xs hover:text-sky-500 transition-colors truncate cursor-pointer"
-                        >
-                          {wf.worker.name}
-                        </h4>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 
+                            onClick={() => openWorkerProfile(wf.worker.id)}
+                            className="font-black text-slate-900 dark:text-white text-xs hover:text-sky-500 transition-colors truncate cursor-pointer"
+                          >
+                            {wf.worker.name}
+                          </h4>
+                          {priorUnsettledCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                              {language === 'ku'
+                                ? `ساڵی پێشوو (${priorUnsettledCount})`
+                                : language === 'en'
+                                ? `Prior FY (${priorUnsettledCount})`
+                                : `اول دوره (${priorUnsettledCount})`}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[10px] text-slate-400 font-medium block truncate">
                           {wf.worker.role || c.staffFallback}
                         </span>

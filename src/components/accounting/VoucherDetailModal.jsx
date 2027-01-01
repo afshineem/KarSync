@@ -1394,6 +1394,121 @@ export function VoucherDetailModal({
                     </div>
                   </div>
 
+                  {/* 2.5 Fiscal Opening / Closing Carry-Over Breakdown */}
+                  {activeItem?.isFiscalEntry && (() => {
+                    const fyRaw = activeItem.rawItem || {};
+                    const isPayrollOpening = activeItem.category === 'fiscal_opening_payroll';
+                    const isClosing = activeItem.category === 'fiscal_closing';
+                    const payrollBlock = isClosing
+                      ? fyRaw.closingSnapshot?.unsettledPayrollCarryOver
+                      : fyRaw.openingSnapshot?.unsettledPayrollOpening;
+                    const accountsObj = isClosing
+                      ? fyRaw.closingSnapshot?.accountClosingBalances
+                      : fyRaw.openingSnapshot?.accountOpeningDetails || fyRaw.openingSnapshot?.accountOpeningBalances;
+                    const accountEntries = accountsObj
+                      ? Object.entries(accountsObj).map(([k, v]) =>
+                          typeof v === 'object' && v !== null
+                            ? { id: v.accountId || k, name: v.name || k, balance: Number(v.balance) || 0 }
+                            : { id: k, name: k, balance: Number(v) || 0 }
+                        )
+                      : [];
+                    const showPayroll = (isPayrollOpening || isClosing) && Array.isArray(payrollBlock?.items) && payrollBlock.items.length > 0;
+                    const showAccounts = !isPayrollOpening && accountEntries.length > 0;
+                    if (!showPayroll && !showAccounts) return null;
+
+                    return (
+                      <div className="space-y-4">
+                        {showAccounts && (
+                          <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-emerald-200/70 dark:border-emerald-800/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3">
+                            <h4 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                              <Landmark className="w-4 h-4 text-emerald-500" />
+                              <span>
+                                {language === 'ku'
+                                  ? 'وردەکاری باڵانسی هەژمار و سندوقەکان'
+                                  : language === 'en'
+                                  ? 'Account & Cashbox Balance Breakdown'
+                                  : 'ریز مانده حساب‌ها و صندوق‌های منتقل‌شده'}
+                              </span>
+                            </h4>
+                            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                              {accountEntries.map((acc) => (
+                                <div key={acc.id} className="py-2 flex items-center justify-between">
+                                  <span className="font-bold text-slate-700 dark:text-slate-200">{acc.name}</span>
+                                  <span className="font-mono font-black text-slate-900 dark:text-white">
+                                    {formatAmount(acc.balance, currency)} {getCurrencySymbol(currency, language)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {showPayroll && (
+                          <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-indigo-200/70 dark:border-indigo-800/50 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-3">
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                              <h4 className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                                <Users className="w-4 h-4 text-indigo-500" />
+                                <span>
+                                  {language === 'ku'
+                                    ? 'وردەکاری کارکردە پاکتاونەکراوە گوازراوەکان (باڵانسی سەرەتایی)'
+                                    : language === 'en'
+                                    ? 'Carried-Forward Unsettled Personnel Work Logs'
+                                    : 'ریز کارکردهای تسویه‌نشده منتقل‌شده به اول دوره'}
+                                </span>
+                              </h4>
+                              <span className="px-2.5 py-1 rounded-xl text-[10px] font-bold bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-mono">
+                                {payrollBlock.workersCount}{' '}
+                                {language === 'ku' ? 'کەس' : language === 'en' ? 'workers' : 'نفر'} •{' '}
+                                {payrollBlock.totalLogsCount}{' '}
+                                {language === 'ku' ? 'تۆمار' : language === 'en' ? 'logs' : 'ثبت'}
+                              </span>
+                            </div>
+
+                            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
+                              <table className="w-full text-xs">
+                                <thead className="bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-bold">
+                                  <tr>
+                                    <th className="py-2 px-3 text-start">{c.thWorkerName}</th>
+                                    <th className="py-2 px-3 text-center">{c.thDaysWorked}</th>
+                                    <th className="py-2 px-3 text-end">{c.thGrossWages}</th>
+                                    <th className="py-2 px-3 text-end">{c.thDeductions}</th>
+                                    <th className="py-2 px-3 text-end">{c.thNetShare}</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                  {payrollBlock.items.map((w) => (
+                                    <tr key={w.workerId}>
+                                      <td className="py-2 px-3 font-bold text-slate-800 dark:text-slate-200">
+                                        <div>{w.workerName}</div>
+                                        {w.firstLogDate && w.lastLogDate && (
+                                          <div className="text-[10px] font-mono font-normal text-slate-400">
+                                            {w.firstLogDate} → {w.lastLogDate}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="py-2 px-3 text-center font-mono">
+                                        {w.effectiveDays} {c.daysUnit}
+                                      </td>
+                                      <td className="py-2 px-3 text-end font-mono">
+                                        {formatAmount(w.grossWages, currency)}
+                                      </td>
+                                      <td className="py-2 px-3 text-end font-mono text-amber-600 dark:text-amber-400">
+                                        {formatAmount(w.openAdvances, currency)}
+                                      </td>
+                                      <td className="py-2 px-3 text-end font-mono font-black text-indigo-700 dark:text-indigo-300">
+                                        {formatAmount(w.netDue, currency)} {getCurrencySymbol(currency, language)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* 3. Deep Architectural Breakdown: GROUP SETTLEMENT (ریز تسهیم اعضای گروه) */}
                   {enrichedBreakdown.groupSettlement && (
                     <div className="p-5 sm:p-6 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-white/60 dark:border-white/10 shadow-[0_8px_30px_rgb(0,0,0,0.04)] space-y-4">

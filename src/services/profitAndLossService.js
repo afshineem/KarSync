@@ -237,8 +237,8 @@ export function calculateProfitAndLoss({
       } else if (p.type === 'settlement' || p.type === 'Settlement' || p.status === 'settled' || p.isSettled) {
         settlementsPaid += amt;
         totalLaborCost += amt;
-      } else if (p.type === 'loan' || p.type === 'loan_disbursement') {
-        // وام پرسنل جزو دارایی کارگاه (مطالبات دریافتنی) است و هزینه قطعی پروژه نیست
+      } else if (p.type === 'loan' || p.type === 'loan_disbursement' || p.type === 'loan_repayment') {
+        // وام پرسنل و بازپرداخت آن جزو مطالبات/دارایی کارگاه است و هزینه دستمزد محسوب نمی‌شود
       } else {
         settlementsPaid += amt;
         totalLaborCost += amt;

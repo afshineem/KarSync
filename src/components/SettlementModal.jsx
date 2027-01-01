@@ -1731,6 +1731,7 @@ export function SettlementModal({
         const settlementRecord = {
           id: settlementRecordId,
           projectId: currentProject?.id || DEFAULT_PROJECT_ID,
+          financialYearId: fyCheck.financialYearId,
           userId: user?.id || null,
           workerId: targetWorkerObj.id,
           workerName: targetWorkerObj.name,
@@ -1947,6 +1948,7 @@ export function SettlementModal({
           loanRepaymentPayments.push({
             id: `pay_loanrep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             projectId: currentProject?.id || l.projectId || DEFAULT_PROJECT_ID,
+            financialYearId: fyCheck.financialYearId,
             userId: user?.id || null,
             workerId: String(worker?.id || l.workerId),
             workerName: worker?.name || l.workerName || '',

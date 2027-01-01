@@ -6757,6 +6757,46 @@ export async function pullChartOfAccountsLive(triggerEvent = true) {
 let isPullingFinancialYears = false;
 let lastFinancialYearsPullTime = 0;
 
+function dedupeFinancialYearList(list = []) {
+  const active = (Array.isArray(list) ? list : []).filter((y) => y && y.id && !y.deletedAt);
+  if (active.length <= 1) return active;
+
+  const sorted = [...active].sort((a, b) => {
+    const aClosed = a.status === 'closed' ? 1 : 0;
+    const bClosed = b.status === 'closed' ? 1 : 0;
+    if (aClosed !== bClosed) return bClosed - aClosed;
+    const aSnap = a.closingSnapshot || a.openingSnapshot ? 1 : 0;
+    const bSnap = b.closingSnapshot || b.openingSnapshot ? 1 : 0;
+    if (aSnap !== bSnap) return bSnap - aSnap;
+    const aDef = a.isDefault ? 1 : 0;
+    const bDef = b.isDefault ? 1 : 0;
+    if (aDef !== bDef) return bDef - aDef;
+    return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+  });
+
+  const kept = [];
+  const seenKeys = new Set();
+  for (const fy of sorted) {
+    const s = String(fy.startDate || '').slice(0, 10);
+    const e = String(fy.endDate || '').slice(0, 10);
+    const key = s && e ? `${s}_${e}` : `${fy.code || ''}_${fy.calendarType || ''}`;
+    const overlaps =
+      s &&
+      e &&
+      kept.some((k) => {
+        const ks = String(k.startDate || '').slice(0, 10);
+        const ke = String(k.endDate || '').slice(0, 10);
+        return ks && ke && !(e < ks || s > ke);
+      });
+    if ((seenKeys.has(key) || overlaps) && fy.status !== 'closed') {
+      continue;
+    }
+    seenKeys.add(key);
+    kept.push(fy);
+  }
+  return kept;
+}
+
 export async function pullFinancialYearsLive(force = false) {
   if (!navigator.onLine || !db.financialYears) return [];
   const now = Date.now();
@@ -6769,16 +6809,12 @@ export async function pullFinancialYearsLive(force = false) {
     const { data, error } = await fetchTrackedSettingValue(getScopedSettingKey('app_financial_years'));
 
     if (!error && data?.setting_value) {
-      const cloudYears = Array.isArray(data.setting_value) ? data.setting_value : JSON.parse(data.setting_value);
-      if (Array.isArray(cloudYears)) {
-        const cloudIds = new Set(cloudYears.filter((y) => y?.id && !y.deletedAt).map((y) => y.id));
+      const parsedYears = Array.isArray(data.setting_value) ? data.setting_value : JSON.parse(data.setting_value);
+      if (Array.isArray(parsedYears)) {
+        const cloudYears = dedupeFinancialYearList(parsedYears);
+        const cloudIds = new Set(cloudYears.map((y) => y.id));
         await db.transaction('rw', db.financialYears, async () => {
           for (const fy of cloudYears) {
-            if (!fy?.id) continue;
-            if (fy.deletedAt) {
-              await db.financialYears.delete(fy.id);
-              continue;
-            }
             const existing = await db.financialYears.get(fy.id);
             const cloudTs = new Date(fy.updatedAt || fy.createdAt || 0).getTime();
             const localTs = existing ? new Date(existing.updatedAt || existing.createdAt || 0).getTime() : 0;
@@ -6823,7 +6859,8 @@ export async function pushAllFinancialYearsToCloud() {
   }
 
   try {
-    const locals = (await db.financialYears.toArray()).filter((y) => !y.deletedAt);
+    const rawLocals = (await db.financialYears.toArray()).filter((y) => !y.deletedAt);
+    const locals = dedupeFinancialYearList(rawLocals);
     const nowIso = new Date().toISOString();
     await enqueueSyncChange({
       entity: 'setting_doc',

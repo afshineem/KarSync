@@ -1300,6 +1300,70 @@ export function useAccounting(options = {}) {
         isSystem: true,
         isFiscalEntry: true,
         fiscalEntryKind: 'opening',
+        sortOrderPriority: -2,
+        rawItem: selectedFinancialYear
+      });
+    }
+
+    // ۵.۲ سند افتتاحیه کارکردهای تسویه‌نشده منتقل‌شده از سال مالی قبل (مانده اول دوره پرسنل)
+    const payrollOpening = selectedFinancialYear?.openingSnapshot?.unsettledPayrollOpening;
+    if (
+      selectedFinancialYear &&
+      payrollOpening &&
+      (Number(payrollOpening.totalLogsCount) > 0 ||
+        Number(payrollOpening.totalNetPayable) > 0 ||
+        Number(payrollOpening.totalNetReceivable) > 0)
+    ) {
+      const shortCode = String(selectedFinancialYear.code || selectedFinancialYear.startDate?.slice(0, 4) || '').slice(-2);
+      const opPayrollVoucher = `OP-${shortCode}-002`;
+      const sourceTitle = selectedFinancialYear.openingSnapshot?.sourceYearTitle || '';
+      const workersCnt = Number(payrollOpening.workersCount) || 0;
+      const logsCnt = Number(payrollOpening.totalLogsCount) || 0;
+      const netPayable = Number(payrollOpening.totalNetPayable) || 0;
+      const netBal = Number(payrollOpening.netBalance) || 0;
+      const opPayrollTitle =
+        language === 'ku'
+          ? `بەڵگەی کردنەوەی کارکردە پاکتاونەکراوەکان (${workersCnt} کارمەند)`
+          : language === 'en'
+          ? `Opening Accrued Payroll Carry-Over (${workersCnt} Workers)`
+          : `سند افتتاحیه کارکردهای تسویه‌نشده پرسنل (${workersCnt} نفر)`;
+      const opPayrollDesc =
+        language === 'ku'
+          ? `گواستنەوەی ${logsCnt} ڕۆژ کارکردی پاکتاونەکراو لە ${sourceTitle || 'ساڵی پێشوو'} بۆ سەرەتای ${fyTitle} (تەسویە لە ساڵی نوێدا)`
+          : language === 'en'
+          ? `${logsCnt} unsettled work log(s) carried forward from ${sourceTitle || 'previous year'} into ${fyTitle} opening liabilities`
+          : `انتقال ${logsCnt} ثبت کارکرد تسویه‌نشده از ${sourceTitle || 'سال مالی قبل'} به مانده اول دوره ${fyTitle} (تسویه در سال جدید)`;
+
+      rawTransactions.push({
+        id: `fy_opening_payroll_${selectedFinancialYear.id}`,
+        rawDate: selectedFinancialYear.startDate,
+        createdAt: `${selectedFinancialYear.startDate}T00:00:01.000Z`,
+        type: netBal >= 0 ? 'outflow' : 'inflow',
+        category: 'fiscal_opening_payroll',
+        categoryLabel:
+          language === 'ku'
+            ? 'سەندی کردنەوەی کارکرد'
+            : language === 'en'
+            ? 'Opening Payroll Carry-Over'
+            : 'افتتاحیه کارکردهای معوق',
+        amount: Math.abs(netPayable > 0 ? netPayable : netBal),
+        accountType: 'cash',
+        accountId: null,
+        accountName:
+          language === 'ku'
+            ? 'حیسابی مووچەی کارمەندان'
+            : language === 'en'
+            ? 'Accrued Payroll Payable'
+            : 'حساب حقوق و دستمزد پرداختنی (اول دوره)',
+        title: opPayrollTitle,
+        description: opPayrollDesc,
+        tableName: 'financialYears',
+        voucherNumber: opPayrollVoucher,
+        status: 'approved',
+        isSystem: true,
+        isFiscalEntry: true,
+        fiscalEntryKind: 'opening_payroll',
+        affectsRunningBalance: false,
         sortOrderPriority: -1,
         rawItem: selectedFinancialYear
       });

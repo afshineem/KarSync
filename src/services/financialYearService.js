@@ -1,12 +1,22 @@
 import { db, generateFinancialYearId } from '../db/db';
-import { pushAllFinancialYearsToCloud } from './realtimeSync';
+import {
+  pushAllFinancialYearsToCloud,
+  pushAllTreasuryIncomesToCloud,
+  pushAllExpensesToCloud,
+  pushPaymentsLive,
+  pushAllAccountTransfersToCloud
+} from './realtimeSync';
 import { logAuditAction } from './auditLogger';
 import { promoteVoucherToPermanent } from './voucherNumberService';
 import { calculateProfitAndLoss } from './profitAndLossService';
+import { calculateWorkerFinancials } from '../utils/settlementCalculations';
 import { roundCurrency } from '../utils/formatters';
 
 export const WORKSPACE_FY_SCOPE = '__workspace__';
 export const SELECTED_FY_STORAGE_KEY = 'karsync_selected_financial_year_id';
+
+let ensureDefaultFyPromise = null;
+let cleanupDuplicatesPromise = null;
 
 function getActiveLanguage() {
   try {
@@ -250,13 +260,149 @@ function getShortYearCode(fy) {
 }
 
 /**
+ * Pure deterministic deduplication of financial year records.
+ * Keeps closed years, snapshot-bearing years, default years, and earliest records first,
+ * dropping duplicate/overlapping open records and ensuring a single active default.
+ */
+export function deduplicateFinancialYears(years = []) {
+  const active = (Array.isArray(years) ? years : []).filter((y) => y && y.id && !y.deletedAt);
+  if (active.length <= 1) {
+    return active.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+  }
+
+  const prioritySorted = [...active].sort((a, b) => {
+    const aClosed = a.status === 'closed' ? 1 : 0;
+    const bClosed = b.status === 'closed' ? 1 : 0;
+    if (aClosed !== bClosed) return bClosed - aClosed;
+
+    const aHasSnap = a.closingSnapshot || a.openingSnapshot ? 1 : 0;
+    const bHasSnap = b.closingSnapshot || b.openingSnapshot ? 1 : 0;
+    if (aHasSnap !== bHasSnap) return bHasSnap - aHasSnap;
+
+    const aDef = a.isDefault ? 1 : 0;
+    const bDef = b.isDefault ? 1 : 0;
+    if (aDef !== bDef) return bDef - aDef;
+
+    return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+  });
+
+  const kept = [];
+  const seenKeys = new Set();
+
+  for (const fy of prioritySorted) {
+    const s = String(fy.startDate || '').slice(0, 10);
+    const e = String(fy.endDate || '').slice(0, 10);
+    const exactKey = s && e ? `${s}_${e}` : `${fy.code || ''}_${fy.calendarType || ''}`;
+
+    const isExactDup = seenKeys.has(exactKey);
+    const overlapsKept =
+      s &&
+      e &&
+      kept.some((k) => {
+        const ks = String(k.startDate || '').slice(0, 10);
+        const ke = String(k.endDate || '').slice(0, 10);
+        return ks && ke && !(e < ks || s > ke);
+      });
+
+    if ((isExactDup || overlapsKept) && fy.status !== 'closed') {
+      continue;
+    }
+
+    seenKeys.add(exactKey);
+    kept.push(fy);
+  }
+
+  // Ensure at most one default year in the returned list
+  let defaultAssigned = false;
+  const normalized = kept.map((fy) => {
+    if (fy.isDefault && fy.status !== 'closed' && !defaultAssigned) {
+      defaultAssigned = true;
+      return fy;
+    }
+    if (fy.isDefault && (defaultAssigned || fy.status === 'closed')) {
+      return { ...fy, isDefault: false };
+    }
+    return fy;
+  });
+
+  if (!defaultAssigned && normalized.length > 0) {
+    const targetIdx = normalized.findIndex((y) => y.status !== 'closed');
+    const idx = targetIdx >= 0 ? targetIdx : 0;
+    normalized[idx] = { ...normalized[idx], isDefault: true };
+  }
+
+  return normalized.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+}
+
+/**
+ * Self-healing cleanup: removes duplicate/overlapping open financial years from Dexie
+ * and pushes the cleaned canonical list to Supabase if any change was needed.
+ */
+export async function cleanupDuplicateFinancialYears() {
+  if (!db.financialYears) return [];
+  if (cleanupDuplicatesPromise) return cleanupDuplicatesPromise;
+
+  cleanupDuplicatesPromise = (async () => {
+    try {
+      const all = await db.financialYears.toArray();
+      const active = all.filter((y) => y && y.id && !y.deletedAt);
+      if (active.length === 0) return [];
+
+      const deduped = deduplicateFinancialYears(active);
+      const keptMap = new Map(deduped.map((y) => [y.id, y]));
+      const idsToDelete = active.filter((y) => !keptMap.has(y.id)).map((y) => y.id);
+
+      let defaultChanged = false;
+      const updatesToApply = [];
+      for (const orig of active) {
+        const next = keptMap.get(orig.id);
+        if (next && Boolean(orig.isDefault) !== Boolean(next.isDefault)) {
+          defaultChanged = true;
+          updatesToApply.push(next);
+        }
+      }
+
+      if (idsToDelete.length > 0 || defaultChanged) {
+        const now = new Date().toISOString();
+        await db.transaction('rw', db.financialYears, async () => {
+          for (const delId of idsToDelete) {
+            await db.financialYears.delete(delId);
+          }
+          for (const upd of updatesToApply) {
+            await db.financialYears.update(upd.id, { isDefault: Boolean(upd.isDefault), updatedAt: now });
+          }
+        });
+
+        // If selected FY in localStorage pointed to a deleted duplicate, redirect to canonical year
+        try {
+          const selectedId = localStorage.getItem(SELECTED_FY_STORAGE_KEY);
+          if (selectedId && idsToDelete.includes(selectedId)) {
+            const fallback = deduped.find((y) => y.isDefault && y.status !== 'closed') || deduped[0];
+            if (fallback) {
+              localStorage.setItem(SELECTED_FY_STORAGE_KEY, fallback.id);
+            }
+          }
+        } catch (_) {}
+
+        await pushAllFinancialYearsToCloud();
+      }
+
+      return deduped;
+    } finally {
+      cleanupDuplicatesPromise = null;
+    }
+  })();
+
+  return cleanupDuplicatesPromise;
+}
+
+/**
  * Fetch all workspace-wide financial years (Pure read-only safe for useLiveQuery)
  */
 export async function getFinancialYears() {
   if (!db.financialYears) return [];
   const all = await db.financialYears.toArray();
-  const active = all.filter((y) => !y.deletedAt);
-  return active.sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+  return deduplicateFinancialYears(all);
 }
 
 /**
@@ -284,48 +430,69 @@ export async function findFinancialYearForDate(dateStr) {
 }
 
 /**
- * Seed a SINGLE initial financial year if none exist (Matches user's preferred calendar; never creates overlapping pairs!)
+ * Seed a SINGLE initial financial year if none exist (Concurrency-safe; also cleans any legacy duplicates).
  */
 export async function ensureDefaultFinancialYears(preferredCalendar = null) {
   if (!db.financialYears) return [];
-  const existing = await getFinancialYears();
-  if (existing.length > 0) return existing;
+  if (ensureDefaultFyPromise) return ensureDefaultFyPromise;
 
-  const cal = preferredCalendar === 'jalali' || preferredCalendar === 'gregorian' ? preferredCalendar : getPreferredCalendar();
-  const now = new Date();
-  const currentGYear = now.getFullYear();
-  const currentJ = gregorianToJalali(currentGYear, now.getMonth() + 1, now.getDate());
-  const preset = getPresetFinancialYear(cal === 'jalali' ? currentJ.jy : currentGYear, cal);
-  const nowIso = now.toISOString();
+  ensureDefaultFyPromise = (async () => {
+    try {
+      const cleaned = await cleanupDuplicateFinancialYears();
+      if (cleaned.length > 0) return cleaned;
 
-  const initialRecord = {
-    id: generateFinancialYearId(),
-    workspaceId: WORKSPACE_FY_SCOPE,
-    projectId: WORKSPACE_FY_SCOPE,
-    code: preset.code,
-    title: preset.title,
-    title_ku: preset.title_ku,
-    title_en: preset.title_en,
-    calendarType: cal,
-    startDate: preset.startDate,
-    endDate: preset.endDate,
-    startDisplay: preset.startDisplay,
-    endDisplay: preset.endDisplay,
-    status: 'open',
-    isDefault: true,
-    previousYearId: null,
-    description:
-      cal === 'jalali'
-        ? 'سال مالی جاری فضای کاری (تقویم هجری شمسی)'
-        : 'سال مالی جاری فضای کاری (تقویم میلادی)',
-    deletedAt: null,
-    createdAt: nowIso,
-    updatedAt: nowIso
-  };
+      const cal = preferredCalendar === 'jalali' || preferredCalendar === 'gregorian' ? preferredCalendar : getPreferredCalendar();
+      const now = new Date();
+      const currentGYear = now.getFullYear();
+      const currentJ = gregorianToJalali(currentGYear, now.getMonth() + 1, now.getDate());
+      const preset = getPresetFinancialYear(cal === 'jalali' ? currentJ.jy : currentGYear, cal);
+      const nowIso = now.toISOString();
 
-  await db.financialYears.put(initialRecord);
-  pushAllFinancialYearsToCloud().catch(() => {});
-  return [initialRecord];
+      const initialRecord = {
+        id: generateFinancialYearId(),
+        workspaceId: WORKSPACE_FY_SCOPE,
+        projectId: WORKSPACE_FY_SCOPE,
+        code: preset.code,
+        title: preset.title,
+        title_ku: preset.title_ku,
+        title_en: preset.title_en,
+        calendarType: cal,
+        startDate: preset.startDate,
+        endDate: preset.endDate,
+        startDisplay: preset.startDisplay,
+        endDisplay: preset.endDisplay,
+        status: 'open',
+        isDefault: true,
+        previousYearId: null,
+        description:
+          cal === 'jalali'
+            ? 'سال مالی جاری فضای کاری (تقویم هجری شمسی)'
+            : 'سال مالی جاری فضای کاری (تقویم میلادی)',
+        deletedAt: null,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      let created = false;
+      await db.transaction('rw', db.financialYears, async () => {
+        const currentAll = (await db.financialYears.toArray()).filter((y) => !y.deletedAt);
+        if (currentAll.length === 0) {
+          await db.financialYears.put(initialRecord);
+          created = true;
+        }
+      });
+
+      if (created) {
+        pushAllFinancialYearsToCloud().catch(() => {});
+        return [initialRecord];
+      }
+      return await getFinancialYears();
+    } finally {
+      ensureDefaultFyPromise = null;
+    }
+  })();
+
+  return ensureDefaultFyPromise;
 }
 
 /**
@@ -428,7 +595,7 @@ export async function createFinancialYear(data = {}) {
     String(code || '').trim() ||
     (String(startDisplay || cleanStart).match(/(\d{4})/)?.[1] || cleanStart.slice(0, 4));
 
-  // If preceded by an already-closed year with a closingSnapshot, inherit opening balances automatically
+  // If preceded by an already-closed year with a closingSnapshot, inherit opening balances & carry-overs automatically
   if (!resolvedOpeningSnapshot && immediatePrev?.status === 'closed' && immediatePrev?.closingSnapshot) {
     const cs = immediatePrev.closingSnapshot;
     const accOpeningMap = {};
@@ -439,8 +606,22 @@ export async function createFinancialYear(data = {}) {
       sourceYearId: immediatePrev.id,
       sourceYearTitle: immediatePrev.title,
       carriedAt: now,
+      currency: cs.currency || 'IQD',
       accountOpeningBalances: accOpeningMap,
+      accountOpeningDetails: cs.accountClosingBalances || {},
       retainedEarningsOpening: roundCurrency(Number(cs.retainedEarningsAfter) || 0),
+      unsettledPayrollOpening: cs.unsettledPayrollCarryOver || null,
+      unpaidExpensesOpening: cs.unpaidExpensesCarryOver || null,
+      openLoansOpening: cs.openLoansCarryOver || {
+        count: Number(cs.openLoansCount) || 0,
+        totalRemaining: Number(cs.openLoansRemaining) || 0,
+        items: Array.isArray(cs.openLoansItems) ? cs.openLoansItems : []
+      },
+      openChequesOpening: cs.openChequesCarryOver || {
+        count: Number(cs.openChequesCount) || 0,
+        totalAmount: Number(cs.openChequesAmount) || 0,
+        items: Array.isArray(cs.openChequesItems) ? cs.openChequesItems : []
+      },
       needsRecalc: false
     };
     const shortCode = derivedCode.length >= 4 ? derivedCode.slice(-2) : derivedCode;
@@ -569,8 +750,56 @@ export async function setActiveFinancialYear(id) {
 }
 
 /**
+ * Returns true if a payment record is a standalone General Ledger accounting voucher.
+ * Internal payroll-deduction loan repayment breakdown rows are netted inside the parent
+ * settlement voucher and are intentionally hidden from the General Ledger.
+ */
+function isLedgerPaymentVoucher(p) {
+  if (!p || p.deletedAt || p.status === 'deleted') return false;
+  if (p.type === 'loan_repayment' && p.source !== 'direct_cash') return false;
+  const isAdvance = p.type === 'advance' || p.type === 'Advance_Payment';
+  const isBonus = p.type === 'bonus' || p.type === 'eid';
+  const isLoan = p.type === 'loan' || p.type === 'loan_disbursement';
+  const isDirectLoanRepayment = p.type === 'loan_repayment' && p.source === 'direct_cash';
+  const isContractPayment = p.type === 'contract_settlement_payment';
+  const isSettlement =
+    p.type === 'settlement' ||
+    p.type === 'Settlement' ||
+    p.status === 'settled' ||
+    p.settlement_status === 'settled' ||
+    Boolean(p.isSettled);
+  return isAdvance || isBonus || isLoan || isDirectLoanRepayment || isContractPayment || isSettlement;
+}
+
+/**
+ * Helper to build an Opening Snapshot payload from a completed pre-close audit.
+ */
+function buildOpeningPayloadFromAudit(sourceYear, audit, nowIso, needsRecalc = false) {
+  const openingBalancesMap = {};
+  Object.entries(audit.accountClosingBalances || {}).forEach(([accId, info]) => {
+    openingBalancesMap[accId] = roundCurrency(Number(info?.balance ?? info) || 0, audit.currency);
+  });
+
+  return {
+    sourceYearId: sourceYear.id,
+    sourceYearTitle: sourceYear.title,
+    carriedAt: nowIso,
+    currency: audit.currency,
+    accountOpeningBalances: openingBalancesMap,
+    accountOpeningDetails: audit.accountClosingBalances || {},
+    retainedEarningsOpening: audit.retainedEarningsAfter,
+    unsettledPayrollOpening: audit.unsettledPayrollCarryOver,
+    unpaidExpensesOpening: audit.unpaidExpensesCarryOver,
+    openLoansOpening: audit.openLoansCarryOver,
+    openChequesOpening: audit.openChequesCarryOver,
+    needsRecalc
+  };
+}
+
+/**
  * Computes exact account balances across all workspace accounts up to a date boundary
- * (or within a specific fiscal year), plus pre-close audit metrics (drafts, cheques, loans, P&L).
+ * (or within a specific fiscal year), plus pre-close audit metrics (drafts, cheques, loans,
+ * unsettled worker payroll carry-over, unpaid expenses, and P&L).
  */
 export async function getPreCloseAuditSummary(yearId) {
   if (!db.financialYears) throw new Error('Financial years store not available');
@@ -588,6 +817,7 @@ export async function getPreCloseAuditSummary(yearId) {
     allLoans,
     allCheques,
     allLogs,
+    allWorkers,
     allProjects,
     allYears
   ] = await Promise.all([
@@ -599,6 +829,7 @@ export async function getPreCloseAuditSummary(yearId) {
     db.loans ? db.loans.toArray() : [],
     db.cheques ? db.cheques.toArray() : [],
     db.attendanceLogs ? db.attendanceLogs.toArray() : [],
+    db.workers ? db.workers.toArray() : [],
     db.projects ? db.projects.toArray() : [],
     getFinancialYears()
   ]);
@@ -614,47 +845,104 @@ export async function getPreCloseAuditSummary(yearId) {
     if (!d) return false;
     return String(d).slice(0, 10) < startDate;
   };
-  const isDraftDoc = (doc) => doc && doc.status !== 'approved' && doc.approval_status !== 'approved';
+  const upToEndOfPeriod = (d) => {
+    if (!d) return false;
+    return String(d).slice(0, 10) <= endDate;
+  };
+  const isDraftDoc = (doc) =>
+    doc &&
+    !doc.deletedAt &&
+    doc.status !== 'deleted' &&
+    doc.status !== 'approved' &&
+    doc.approval_status !== 'approved';
 
-  const accounts = allAccounts.filter((a) => !a.deletedAt && a.isActive !== false);
-  const incomes = allIncomes.filter((i) => !i.deletedAt);
-  const expenses = allExpenses.filter((e) => !e.deletedAt);
-  const payments = allPayments.filter((p) => !p.deletedAt);
-  const transfers = allTransfers.filter((t) => !t.deletedAt);
-  const loans = allLoans.filter((l) => !l.deletedAt);
-  const cheques = allCheques.filter((c) => !c.deletedAt);
+  const accounts = allAccounts.filter((a) => !a.deletedAt && a.status !== 'deleted' && a.isActive !== false);
+  const incomes = allIncomes.filter((i) => !i.deletedAt && i.status !== 'deleted');
+  const expenses = allExpenses.filter((e) => !e.deletedAt && e.status !== 'deleted');
+  const paidExpenses = expenses.filter((e) => e.paymentStatus === 'paid' || !e.paymentStatus);
+  const payments = allPayments.filter((p) => !p.deletedAt && p.status !== 'deleted');
+  const ledgerPayments = payments.filter(isLedgerPaymentVoucher);
+  const transfers = allTransfers.filter((t) => !t.deletedAt && t.status !== 'deleted');
+  const loans = allLoans.filter((l) => !l.deletedAt && l.status !== 'deleted');
+  const cheques = allCheques.filter((c) => !c.deletedAt && c.status !== 'deleted');
   const logs = allLogs.filter((l) => !l.deletedAt);
+  const workers = allWorkers.filter((w) => !w.deletedAt);
+
+  const defaultProject = allProjects.find((p) => !p.deletedAt);
+  const currency = defaultProject?.base_currency || defaultProject?.currency || 'IQD';
 
   // 1. Period slices
   const periodIncomes = incomes.filter((i) => inPeriod(i.date || i.createdAt));
   const periodExpenses = expenses.filter((e) => inPeriod(e.expenseDate || e.date || e.createdAt));
-  const periodPayments = payments.filter((p) => inPeriod(p.date || p.createdAt));
+  const periodPaidExpenses = paidExpenses.filter((e) => inPeriod(e.expenseDate || e.date || e.createdAt));
+  const periodPayments = ledgerPayments.filter((p) => inPeriod(p.date || p.createdAt));
   const periodTransfers = transfers.filter((t) => inPeriod(t.date || t.createdAt));
-  const periodLoans = loans.filter((l) => inPeriod(l.date || l.createdAt));
   const periodLogs = logs.filter((l) => inPeriod(l.date));
 
-  // 2. Draft document audit inside this fiscal year
+  // 2. Draft document audit inside this fiscal year (Strictly matches General Ledger vouchers!)
+  // Note: `db.loans` is a loan contract register (status: active/settled), NOT a ledger voucher table.
+  // Its actual accounting disbursement voucher is audited in `periodPayments` (type: 'loan').
+  // Internal `payroll_deduction` loan repayment sub-records are excluded via `isLedgerPaymentVoucher`.
   const draftIncomes = periodIncomes.filter(isDraftDoc);
   const draftExpenses = periodExpenses.filter(isDraftDoc);
   const draftPayments = periodPayments.filter(isDraftDoc);
   const draftTransfers = periodTransfers.filter(isDraftDoc);
-  const draftLoans = periodLoans.filter(isDraftDoc);
   const draftCount =
     draftIncomes.length +
     draftExpenses.length +
     draftPayments.length +
-    draftTransfers.length +
-    draftLoans.length;
+    draftTransfers.length;
+
+  const draftItems = [
+    ...draftIncomes.map((d) => ({
+      id: d.id,
+      tableName: 'treasuryIncomes',
+      voucherNumber: d.voucherNumber || '—',
+      date: String(d.date || d.createdAt || '').slice(0, 10),
+      title: d.title || localized('واریزی / تنخواه', 'داهات / تەنخواه', 'Treasury Income'),
+      amount: Number(d.amount) || 0
+    })),
+    ...draftExpenses.map((d) => ({
+      id: d.id,
+      tableName: 'expenses',
+      voucherNumber: d.voucherNumber || '—',
+      date: String(d.expenseDate || d.date || d.createdAt || '').slice(0, 10),
+      title: d.title || localized('هزینه کارگاه', 'خەرجی کارگە', 'Workshop Expense'),
+      amount: Number(d.amount ?? d.totalAmount) || 0
+    })),
+    ...draftPayments.map((d) => ({
+      id: d.id,
+      tableName: 'payments',
+      voucherNumber: d.voucherNumber || '—',
+      date: String(d.date || d.createdAt || '').slice(0, 10),
+      title: d.workerName || d.notes || localized('پرداختی پرسنل', 'پارەدانی کارمەند', 'Personnel Payment'),
+      amount: Number(d.amount) || 0
+    })),
+    ...draftTransfers.map((d) => ({
+      id: d.id,
+      tableName: 'accountTransfers',
+      voucherNumber: d.voucherNumber || '—',
+      date: String(d.date || d.createdAt || '').slice(0, 10),
+      title: `${d.fromAccountName || ''} → ${d.toAccountName || ''}`.trim() || localized('انتقال وجه', 'گواستنەوە', 'Account Transfer'),
+      amount: Number(d.amount) || 0
+    }))
+  ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
   // 3. Account balances calculation (Opening + Period Inflow - Period Outflow)
+  // Fully aligned with `useAccounting.js` fallback logic (bank vs cash default account).
+  const defaultCash = accounts.find((a) => a.type === 'cash' && a.isDefault) || accounts.find((a) => a.type === 'cash') || null;
+  const defaultBank = accounts.find((a) => a.type === 'bank' && a.isDefault) || accounts.find((a) => a.type === 'bank') || null;
   const defaultAccount = accounts.find((a) => a.isDefault) || accounts[0] || null;
-  const defaultAccId = defaultAccount?.id || null;
+  const defaultCashId = defaultCash?.id ? String(defaultCash.id) : null;
+  const defaultBankId = defaultBank?.id ? String(defaultBank.id) : null;
+  const defaultAccId = defaultAccount?.id ? String(defaultAccount.id) : null;
   const snapshotOpenings = fy.openingSnapshot?.accountOpeningBalances || null;
 
   const accountMap = new Map();
   accounts.forEach((acc) => {
+    const key = String(acc.id);
     const hasSnap = snapshotOpenings && Object.prototype.hasOwnProperty.call(snapshotOpenings, acc.id);
-    accountMap.set(acc.id, {
+    accountMap.set(key, {
       accountId: acc.id,
       name: acc.name,
       type: acc.type || 'cash',
@@ -669,14 +957,16 @@ export async function getPreCloseAuditSummary(yearId) {
     });
   });
 
-  const resolveAcc = (accId) => {
-    if (accId && accountMap.has(accId)) return accountMap.get(accId);
+  const resolveAcc = (accId, preferredType = null) => {
+    if (accId && accountMap.has(String(accId))) return accountMap.get(String(accId));
+    if (preferredType === 'bank' && defaultBankId && accountMap.has(defaultBankId)) return accountMap.get(defaultBankId);
+    if (preferredType === 'cash' && defaultCashId && accountMap.has(defaultCashId)) return accountMap.get(defaultCashId);
     if (defaultAccId && accountMap.has(defaultAccId)) return accountMap.get(defaultAccId);
     return null;
   };
 
-  const applyTxToAccount = (accId, amount, isInflow, dateVal) => {
-    const entry = resolveAcc(accId);
+  const applyTxToAccount = (accId, amount, isInflow, dateVal, preferredType = null) => {
+    const entry = resolveAcc(accId, preferredType);
     if (!entry) return;
     const amt = Number(amount) || 0;
     if (amt <= 0) return;
@@ -690,65 +980,75 @@ export async function getPreCloseAuditSummary(yearId) {
     }
   };
 
-  incomes.forEach((inc) => applyTxToAccount(inc.accountId, inc.amount, true, inc.date || inc.createdAt));
-  payments.forEach((p) => {
+  incomes.forEach((inc) =>
+    applyTxToAccount(inc.accountId, inc.amount, true, inc.date || inc.createdAt, inc.accountType === 'bank' ? 'bank' : 'cash')
+  );
+  ledgerPayments.forEach((p) => {
+    const pref = p.paymentMethod === 'bank' || p.accountType === 'bank' ? 'bank' : 'cash';
     if (p.type === 'loan_repayment') {
       if (p.source === 'direct_cash') {
-        applyTxToAccount(p.accountId, p.amount, true, p.date || p.createdAt);
+        applyTxToAccount(p.accountId, p.amount, true, p.date || p.createdAt, pref);
       }
       return;
     }
-    applyTxToAccount(p.accountId, p.amount, false, p.date || p.createdAt);
+    applyTxToAccount(p.accountId, p.amount, false, p.date || p.createdAt, pref);
   });
-  expenses.forEach((e) => {
+  paidExpenses.forEach((e) => {
     const amt = Number(e.amount ?? e.totalAmount) || 0;
-    applyTxToAccount(e.accountId, amt, false, e.expenseDate || e.date || e.createdAt);
+    const pref = e.paymentMethod === 'bank' || e.accountType === 'bank' ? 'bank' : 'cash';
+    applyTxToAccount(e.accountId, amt, false, e.expenseDate || e.date || e.createdAt, pref);
   });
   transfers.forEach((t) => {
     const amt = Number(t.amount) || 0;
     const dt = t.date || t.createdAt;
-    if (t.fromAccountId) applyTxToAccount(t.fromAccountId, amt, false, dt);
-    if (t.toAccountId) applyTxToAccount(t.toAccountId, amt, true, dt);
+    if (t.fromAccountId) applyTxToAccount(t.fromAccountId, amt, false, dt, t.fromAccountType || null);
+    if (t.toAccountId) applyTxToAccount(t.toAccountId, amt, true, dt, t.toAccountType || null);
   });
 
   const accountClosingBalances = {};
   let totalCashAndBank = 0;
   const accountRows = [];
 
-  accountMap.forEach((entry, accId) => {
-    const effectiveOpening = roundCurrency(entry.openingBalance + entry.priorNet);
-    const closingBal = roundCurrency(effectiveOpening + entry.periodInflow - entry.periodOutflow);
+  accountMap.forEach((entry) => {
+    const effectiveOpening = roundCurrency(entry.openingBalance + entry.priorNet, currency);
+    const closingBal = roundCurrency(effectiveOpening + entry.periodInflow - entry.periodOutflow, currency);
     entry.openingBalance = effectiveOpening;
     entry.balance = closingBal;
     totalCashAndBank += closingBal;
-    accountClosingBalances[accId] = {
-      accountId: accId,
+    accountClosingBalances[entry.accountId] = {
+      accountId: entry.accountId,
       name: entry.name,
       type: entry.type,
       openingBalance: effectiveOpening,
-      periodInflow: roundCurrency(entry.periodInflow),
-      periodOutflow: roundCurrency(entry.periodOutflow),
+      periodInflow: roundCurrency(entry.periodInflow, currency),
+      periodOutflow: roundCurrency(entry.periodOutflow, currency),
       balance: closingBal
     };
-    accountRows.push(accountClosingBalances[accId]);
+    accountRows.push(accountClosingBalances[entry.accountId]);
   });
 
   // 4. Period Profit & Loss calculation
   const pnl = calculateProfitAndLoss({
     incomes: periodIncomes,
-    expenses: periodExpenses,
+    expenses: periodPaidExpenses,
     payments: periodPayments,
     attendanceLogs: periodLogs,
+    workers,
+    currency,
     basis: 'realized'
   });
 
-  const totalIncome = roundCurrency(Number(pnl?.revenue?.total) || 0);
+  const totalIncome = roundCurrency(Number(pnl?.revenue?.total) || 0, currency);
   const totalExpense = roundCurrency(
     (Number(pnl?.directCosts?.total) || 0) +
       (Number(pnl?.overhead?.total) || 0) +
-      (Number(pnl?.deductions?.total) || 0)
+      (Number(pnl?.deductions?.total) || 0),
+    currency
   );
-  const netProfitLoss = roundCurrency(Number(pnl?.netProfit) ?? totalIncome - totalExpense);
+  const rawNetProfit = pnl?.netProfit !== undefined && pnl?.netProfit !== null && !Number.isNaN(Number(pnl.netProfit))
+    ? Number(pnl.netProfit)
+    : totalIncome - totalExpense;
+  const netProfitLoss = roundCurrency(rawNetProfit, currency);
 
   // Retained Earnings continuity from previous year
   const prevYear = fy.previousYearId
@@ -757,72 +1057,242 @@ export async function getPreCloseAuditSummary(yearId) {
         .filter((y) => y.endDate && y.endDate < startDate)
         .sort((a, b) => (b.endDate || '').localeCompare(a.endDate || ''))[0] || null;
 
-  const retainedEarningsBefore = roundCurrency(
-    Number(fy.openingSnapshot?.retainedEarningsOpening) ??
-      Number(prevYear?.closingSnapshot?.retainedEarningsAfter) ??
-      0
-  );
-  const retainedEarningsAfter = roundCurrency(retainedEarningsBefore + netProfitLoss);
+  const rawRetainedBefore =
+    fy.openingSnapshot?.retainedEarningsOpening ??
+    prevYear?.closingSnapshot?.retainedEarningsAfter ??
+    0;
+  const retainedEarningsBefore = roundCurrency(Number(rawRetainedBefore) || 0, currency);
+  const retainedEarningsAfter = roundCurrency(retainedEarningsBefore + netProfitLoss, currency);
 
-  // 5. Open Cheques & Open Staff Loans summary
+  // 5. Unsettled Work Logs & Personnel Payroll Carry-Over as of `endDate`
+  // Point-in-time accurate: if a log was settled by a payment dated AFTER `endDate` (in the next fiscal year),
+  // it was still unsettled at the end of THIS fiscal year and belongs in the carry-over opening balance.
+  const postPeriodPaymentIds = new Set(
+    payments
+      .filter((p) => {
+        const dt = String(p.date || p.createdAt || '').slice(0, 10);
+        return dt && dt > endDate;
+      })
+      .map((p) => String(p.id))
+  );
+
+  const logsAsOfEnd = logs
+    .filter((l) => upToEndOfPeriod(l.date))
+    .map((l) =>
+      l.settlementReceiptId && postPeriodPaymentIds.has(String(l.settlementReceiptId))
+        ? { ...l, isSettled: false, settlementReceiptId: null }
+        : l
+    );
+
+  const paymentsAsOfEnd = payments
+    .filter((p) => upToEndOfPeriod(p.date || p.createdAt))
+    .map((p) =>
+      p.settlementReceiptId && postPeriodPaymentIds.has(String(p.settlementReceiptId))
+        ? { ...p, isSettled: false, settlementReceiptId: null }
+        : p
+    );
+
+  const loansAsOfEnd = loans.filter((l) => upToEndOfPeriod(l.date || l.createdAt));
+
+  const unsettledWorkerItems = [];
+  let totalUnsettledLogsCount = 0;
+  let totalUnsettledEffectiveDays = 0;
+  let totalUnsettledGrossWages = 0;
+  let totalUnsettledOpenAdvances = 0;
+  let totalUnsettledNetPayable = 0;
+  let totalUnsettledNetReceivable = 0;
+
+  workers.forEach((worker) => {
+    const fin = calculateWorkerFinancials(worker, logsAsOfEnd, paymentsAsOfEnd, currency, loansAsOfEnd);
+    if (!fin) return;
+
+    const logsCount = fin.unsettledLogs.length;
+    const grossWages = roundCurrency(Number(fin.unsettledGross) || 0, currency);
+    const openAdvances = roundCurrency(Number(fin.unsettledAdvances) || 0, currency);
+    const netDue = roundCurrency(Number(fin.netBalanceDue) || 0, currency);
+
+    if (logsCount === 0 && openAdvances === 0 && Math.abs(netDue) < 0.001) {
+      return;
+    }
+
+    const sortedUnsettled = [...fin.unsettledLogs].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const firstLogDate = sortedUnsettled[0]?.date || null;
+    const lastLogDate = sortedUnsettled[sortedUnsettled.length - 1]?.date || null;
+
+    totalUnsettledLogsCount += logsCount;
+    totalUnsettledEffectiveDays += Number(fin.effectiveDays) || 0;
+    totalUnsettledGrossWages += grossWages;
+    totalUnsettledOpenAdvances += openAdvances;
+    if (netDue > 0) totalUnsettledNetPayable += netDue;
+    else if (netDue < 0) totalUnsettledNetReceivable += Math.abs(netDue);
+
+    unsettledWorkerItems.push({
+      workerId: worker.id,
+      workerName: worker.name || '',
+      role: worker.role || '',
+      projectId: worker.projectId || null,
+      logsCount,
+      effectiveDays: Number(fin.effectiveDays) || 0,
+      otHours: Number(fin.otHours) || 0,
+      grossWages,
+      openAdvances,
+      netDue,
+      firstLogDate,
+      lastLogDate
+    });
+  });
+
+  unsettledWorkerItems.sort((a, b) => {
+    const diff = Math.abs(b.netDue) - Math.abs(a.netDue);
+    if (Math.abs(diff) > 0.001) return diff;
+    return b.logsCount - a.logsCount;
+  });
+
+  const unsettledPayrollCarryOver = {
+    workersCount: unsettledWorkerItems.length,
+    totalLogsCount: totalUnsettledLogsCount,
+    totalEffectiveDays: Math.round(totalUnsettledEffectiveDays * 100) / 100,
+    totalGrossWages: roundCurrency(totalUnsettledGrossWages, currency),
+    totalOpenAdvances: roundCurrency(totalUnsettledOpenAdvances, currency),
+    totalNetPayable: roundCurrency(totalUnsettledNetPayable, currency),
+    totalNetReceivable: roundCurrency(totalUnsettledNetReceivable, currency),
+    netBalance: roundCurrency(totalUnsettledGrossWages - totalUnsettledOpenAdvances, currency),
+    asOfDate: endDate,
+    items: unsettledWorkerItems
+  };
+
+  // 6. Unpaid / Partially Paid Workshop Expenses & Contract Settlements Carry-Over
+  const unpaidExpensesItems = [];
+  let unpaidExpensesRemaining = 0;
+  expenses.forEach((e) => {
+    const dt = String(e.expenseDate || e.date || e.createdAt || '').slice(0, 10);
+    if (!upToEndOfPeriod(dt)) return;
+    if (e.paymentStatus !== 'unpaid' && e.paymentStatus !== 'partial') return;
+    const totalAmt = Number(e.amount ?? e.totalAmount) || 0;
+    const paidAmt = Number(e.paidAmount) || 0;
+    const rem = roundCurrency(
+      e.remainingAmount !== undefined && e.remainingAmount !== null
+        ? Number(e.remainingAmount) || 0
+        : Math.max(0, totalAmt - paidAmt),
+      currency
+    );
+    if (rem <= 0.001) return;
+    unpaidExpensesRemaining += rem;
+    unpaidExpensesItems.push({
+      id: e.id,
+      title: e.title || '',
+      vendorName: e.counterpartyName || e.vendorName || e.personName || '',
+      date: dt,
+      totalAmount: roundCurrency(totalAmt, currency),
+      paidAmount: roundCurrency(paidAmt, currency),
+      remainingAmount: rem,
+      isContractSettlement: Boolean(e.isContractSettlement || e.contractId)
+    });
+  });
+
+  const unpaidExpensesCarryOver = {
+    count: unpaidExpensesItems.length,
+    totalRemaining: roundCurrency(unpaidExpensesRemaining, currency),
+    items: unpaidExpensesItems
+  };
+
+  // 7. Open Cheques & Open Staff Loans summary (Fixed remainingBalance lookup!)
   const todayIso = new Date().toISOString().slice(0, 10);
   const openCheques = cheques.filter((c) => {
     const st = String(c.status || '').toLowerCase();
     return st !== 'cleared' && st !== 'cashed' && st !== 'cancelled' && st !== 'void' && st !== 'returned';
   });
-  const overdueCheques = openCheques.filter((c) => c.dueDate && String(c.dueDate).slice(0, 10) <= endDate && String(c.dueDate).slice(0, 10) < todayIso);
-  const openChequesAmount = roundCurrency(openCheques.reduce((s, c) => s + (Number(c.amount) || 0), 0));
+  const overdueCheques = openCheques.filter(
+    (c) => c.dueDate && String(c.dueDate).slice(0, 10) <= endDate && String(c.dueDate).slice(0, 10) < todayIso
+  );
+  const openChequesAmount = roundCurrency(openCheques.reduce((s, c) => s + (Number(c.amount) || 0), 0), currency);
+  const openChequesItems = openCheques.map((c) => ({
+    id: c.id,
+    chequeNumber: c.chequeNumber || c.serialNumber || '',
+    type: c.type || 'outward',
+    amount: roundCurrency(Number(c.amount) || 0, currency),
+    dueDate: c.dueDate ? String(c.dueDate).slice(0, 10) : null,
+    counterpartyName: c.counterpartyName || c.payeeName || c.drawerName || '',
+    status: c.status || 'issued'
+  }));
+  const openChequesCarryOver = {
+    count: openCheques.length,
+    overdueCount: overdueCheques.length,
+    totalAmount: openChequesAmount,
+    items: openChequesItems
+  };
+
+  const getLoanRemaining = (l) =>
+    Number(l.remainingBalance ?? l.remainingAmount ?? l.totalRepayable ?? l.principalAmount ?? l.amount) || 0;
 
   const openLoans = loans.filter((l) => {
     const st = String(l.status || '').toLowerCase();
-    const rem = Number(l.remainingAmount ?? l.amount) || 0;
-    return st !== 'settled' && st !== 'paid' && st !== 'cancelled' && rem > 0;
+    const rem = getLoanRemaining(l);
+    return st !== 'settled' && st !== 'paid' && st !== 'cancelled' && rem > 0.001;
   });
   const openLoansRemaining = roundCurrency(
-    openLoans.reduce((s, l) => s + (Number(l.remainingAmount ?? l.amount) || 0), 0)
+    openLoans.reduce((s, l) => s + getLoanRemaining(l), 0),
+    currency
   );
-
-  const defaultProject = allProjects.find((p) => !p.deletedAt);
-  const currency = defaultProject?.base_currency || defaultProject?.currency || 'IQD';
+  const openLoansItems = openLoans.map((l) => ({
+    id: l.id,
+    workerId: l.workerId || null,
+    workerName: l.workerName || '',
+    principalAmount: roundCurrency(Number(l.principalAmount ?? l.amount) || 0, currency),
+    remainingBalance: roundCurrency(getLoanRemaining(l), currency),
+    monthlyInstallment: roundCurrency(Number(l.monthlyInstallment) || 0, currency),
+    remainingMonths: Number(l.remainingMonths) || 0,
+    date: String(l.date || l.createdAt || '').slice(0, 10)
+  }));
+  const openLoansCarryOver = {
+    count: openLoans.length,
+    totalRemaining: openLoansRemaining,
+    items: openLoansItems
+  };
 
   const totalPeriodTransactions =
     periodIncomes.length +
     periodExpenses.length +
     periodPayments.length +
-    periodTransfers.length +
-    periodLoans.length;
+    periodTransfers.length;
 
   return {
     financialYear: fy,
     currency,
     totalPeriodTransactions,
     draftCount,
+    draftItems,
     draftBreakdown: {
       incomes: draftIncomes.length,
       expenses: draftExpenses.length,
       payments: draftPayments.length,
-      transfers: draftTransfers.length,
-      loans: draftLoans.length
+      transfers: draftTransfers.length
     },
     accountRows,
     accountClosingBalances,
-    totalCashAndBank: roundCurrency(totalCashAndBank),
+    totalCashAndBank: roundCurrency(totalCashAndBank, currency),
     totalIncome,
     totalExpense,
     netProfitLoss,
     retainedEarningsBefore,
     retainedEarningsAfter,
+    unsettledPayrollCarryOver,
+    unpaidExpensesCarryOver,
     openChequesCount: openCheques.length,
     overdueChequesCount: overdueCheques.length,
     openChequesAmount,
+    openChequesCarryOver,
     openLoansCount: openLoans.length,
-    openLoansRemaining
+    openLoansRemaining,
+    openLoansCarryOver
   };
 }
 
 /**
- * Bulk-approves all draft accounting vouchers inside a given Fiscal Year's date range.
- * Promotes each draft voucher number (T-YYMMNNN -> YYMMNNN) cleanly.
+ * Bulk-approves all real draft accounting vouchers inside a given Fiscal Year's date range.
+ * Promotes each draft voucher number (T-YYMMNNN -> YYMMNNN) cleanly and syncs to cloud.
+ * Never mutates `db.loans` lifecycle status (`active`/`settled`) and handles internal
+ * payroll-deduction loan repayment sub-records silently.
  */
 export async function approveAllDraftsInFinancialYear(yearId, currentUser = null) {
   const fy = await db.financialYears.get(yearId);
@@ -836,13 +1306,25 @@ export async function approveAllDraftsInFinancialYear(yearId, currentUser = null
     const clean = String(d).slice(0, 10);
     return clean >= fy.startDate && clean <= fy.endDate;
   };
-  const isDraft = (doc) => doc && !doc.deletedAt && doc.status !== 'approved' && doc.approval_status !== 'approved';
+  const isDraft = (doc) =>
+    doc &&
+    !doc.deletedAt &&
+    doc.status !== 'deleted' &&
+    doc.status !== 'approved' &&
+    doc.approval_status !== 'approved';
 
   let approvedCount = 0;
+  let incomesChanged = false;
+  let expensesChanged = false;
+  let paymentsChanged = false;
+  let transfersChanged = false;
 
-  const promoteTable = async (table, dateField = 'date') => {
-    if (!table) return;
-    const rows = (await table.toArray()).filter((r) => isDraft(r) && inPeriod(r[dateField] || r.createdAt));
+  const promoteTable = async (table, dateField = 'date', filterFn = null) => {
+    if (!table) return false;
+    const rows = (await table.toArray()).filter(
+      (r) => isDraft(r) && inPeriod(r[dateField] || r.createdAt) && (!filterFn || filterFn(r))
+    );
+    let touched = false;
     for (const row of rows) {
       const docDate = row[dateField] || row.createdAt || now.slice(0, 10);
       const permanentVoucher = await promoteVoucherToPermanent(row.voucherNumber, docDate);
@@ -853,25 +1335,63 @@ export async function approveAllDraftsInFinancialYear(yearId, currentUser = null
         approvedAt: now,
         approvedBy: approverName,
         approvedById: approverId,
+        approved_at: now,
+        approved_by: approverId,
+        approved_by_name: approverName,
         financialYearId: row.financialYearId || fy.id,
         updatedAt: now
       });
       approvedCount++;
+      touched = true;
     }
+    return touched;
   };
 
-  await promoteTable(db.treasuryIncomes, 'date');
-  await promoteTable(db.expenses, 'expenseDate');
-  await promoteTable(db.payments, 'date');
-  await promoteTable(db.accountTransfers, 'date');
-  await promoteTable(db.loans, 'date');
+  incomesChanged = await promoteTable(db.treasuryIncomes, 'date');
+  expensesChanged = await promoteTable(db.expenses, 'expenseDate');
+  paymentsChanged = await promoteTable(db.payments, 'date', isLedgerPaymentVoucher);
+  transfersChanged = await promoteTable(db.accountTransfers, 'date');
+
+  // Silently align internal payroll-deduction loan repayment sub-records inside the period
+  // so they stay consistent with their approved parent settlement vouchers without burning voucher numbers.
+  if (db.payments) {
+    const internalSubRows = (await db.payments.toArray()).filter(
+      (p) =>
+        isDraft(p) &&
+        p.type === 'loan_repayment' &&
+        p.source !== 'direct_cash' &&
+        inPeriod(p.date || p.createdAt)
+    );
+    for (const sub of internalSubRows) {
+      await db.payments.update(sub.id, {
+        status: 'approved',
+        approval_status: 'approved',
+        approvedAt: now,
+        approvedBy: approverName,
+        approvedById: approverId,
+        financialYearId: sub.financialYearId || fy.id,
+        updatedAt: now
+      });
+      paymentsChanged = true;
+    }
+  }
+
+  // Push all modified tables to cloud so realtime sync never reverts them back to draft
+  const pushJobs = [];
+  if (incomesChanged) pushJobs.push(pushAllTreasuryIncomesToCloud());
+  if (expensesChanged) pushJobs.push(pushAllExpensesToCloud());
+  if (paymentsChanged) pushJobs.push(pushPaymentsLive());
+  if (transfersChanged) pushJobs.push(pushAllAccountTransfersToCloud());
+  if (pushJobs.length > 0) {
+    await Promise.allSettled(pushJobs);
+  }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('karsync:accounting-sync'));
-    window.dispatchEvent(new CustomEvent('workshop-incomes-sync'));
-    window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
-    window.dispatchEvent(new CustomEvent('workshop-payments-sync'));
-    window.dispatchEvent(new CustomEvent('workshop-transfers-sync'));
+    if (incomesChanged) window.dispatchEvent(new CustomEvent('workshop-incomes-sync'));
+    if (expensesChanged) window.dispatchEvent(new CustomEvent('workshop-expenses-sync'));
+    if (paymentsChanged) window.dispatchEvent(new CustomEvent('workshop-payments-sync'));
+    if (transfersChanged) window.dispatchEvent(new CustomEvent('workshop-transfers-sync'));
   }
 
   logAuditAction({
@@ -886,10 +1406,15 @@ export async function approveAllDraftsInFinancialYear(yearId, currentUser = null
 
 /**
  * Close a Financial Year permanently, generate Closing Snapshot (CL-...),
- * and carry forward Opening Balances (OP-...) to the next consecutive Financial Year.
+ * and carry forward Opening Balances (OP-...) — including cash/bank accounts,
+ * retained earnings, unsettled worker payroll logs, unpaid invoices, open loans,
+ * and open cheques — to the next consecutive Financial Year.
  */
 export async function closeFinancialYear(id, options = {}) {
   if (!db.financialYears) throw new Error('Financial years store not available');
+  // Ensure no duplicate open years exist before closing
+  await cleanupDuplicateFinancialYears();
+
   const existing = await db.financialYears.get(id);
   if (!existing) {
     throw new Error(localized('سال مالی یافت نشد.', 'ساڵی دارایی نەدۆزرایەوە.', 'Financial year not found.'));
@@ -933,10 +1458,14 @@ export async function closeFinancialYear(id, options = {}) {
     netProfitLoss: audit.netProfitLoss,
     retainedEarningsBefore: audit.retainedEarningsBefore,
     retainedEarningsAfter: audit.retainedEarningsAfter,
+    unsettledPayrollCarryOver: audit.unsettledPayrollCarryOver,
+    unpaidExpensesCarryOver: audit.unpaidExpensesCarryOver,
     openChequesCount: audit.openChequesCount,
     openChequesAmount: audit.openChequesAmount,
+    openChequesCarryOver: audit.openChequesCarryOver,
     openLoansCount: audit.openLoansCount,
-    openLoansRemaining: audit.openLoansRemaining
+    openLoansRemaining: audit.openLoansRemaining,
+    openLoansCarryOver: audit.openLoansCarryOver
   };
 
   await db.financialYears.update(id, {
@@ -950,31 +1479,27 @@ export async function closeFinancialYear(id, options = {}) {
     updatedAt: now
   });
 
-  // Build opening balance map for next year
-  const openingBalancesMap = {};
-  Object.entries(audit.accountClosingBalances).forEach(([accId, info]) => {
-    openingBalancesMap[accId] = roundCurrency(Number(info.balance) || 0);
-  });
-
   // Check if a consecutive next fiscal year already exists
   const allYears = await getFinancialYears();
-  const existingNextYear = allYears
-    .filter((y) => y.id !== id && y.startDate && y.startDate > existing.endDate)
-    .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''))[0] || null;
+  const existingNextYear =
+    allYears
+      .filter((y) => y.id !== id && y.startDate && y.startDate > existing.endDate)
+      .sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''))[0] || null;
 
   let nextYearRecord = null;
-  const openingPayload = {
-    sourceYearId: id,
-    sourceYearTitle: existing.title,
-    carriedAt: now,
-    accountOpeningBalances: openingBalancesMap,
-    retainedEarningsOpening: audit.retainedEarningsAfter,
-    needsRecalc: false
-  };
+  const openingPayload = buildOpeningPayloadFromAudit(existing, audit, now, false);
 
   if (existingNextYear) {
     const nextShort = getShortYearCode(existingNextYear);
     const openingVoucherNo = existingNextYear.openingVoucherNo || `OP-${nextShort}-001`;
+    // Clear any other default flags before activating next year
+    if (existingNextYear.status !== 'closed') {
+      for (const y of allYears) {
+        if (y.isDefault && y.id !== existingNextYear.id) {
+          await db.financialYears.update(y.id, { isDefault: false, updatedAt: now });
+        }
+      }
+    }
     await db.financialYears.update(existingNextYear.id, {
       previousYearId: id,
       openingVoucherNo,
@@ -1005,9 +1530,9 @@ export async function closeFinancialYear(id, options = {}) {
       openingVoucherNo: `OP-${nextShort}-001`,
       openingSnapshot: openingPayload,
       description: localized(
-        `سال مالی جدید با انتقال خودکار مانده افتتاحیه از ${existing.title}`,
-        `ساڵی دارایی نوێ بە گواستنەوەی خۆکاری باڵانسی سەرەتایی لە ${existing.title}`,
-        `New fiscal year initialized with carried-forward opening balances from ${existing.title}`
+        `سال مالی جدید با انتقال خودکار مانده افتتاحیه، نقدینگی و کارکردهای تسویه‌نشده از ${existing.title}`,
+        `ساڵی دارایی نوێ بە گواستنەوەی خۆکاری باڵانسی سەرەتایی و کارکردە پاکتاونەکراوەکان لە ${existing.title}`,
+        `New fiscal year initialized with carried-forward opening balances and unsettled payroll from ${existing.title}`
       ),
       isDefault: true
     });
@@ -1018,6 +1543,14 @@ export async function closeFinancialYear(id, options = {}) {
 
   await pushAllFinancialYearsToCloud();
 
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+    window.dispatchEvent(new CustomEvent('karsync:accounting-sync'));
+    if (nextYearRecord?.id) {
+      window.dispatchEvent(new CustomEvent('karsync:fy-selection-changed', { detail: { id: nextYearRecord.id } }));
+    }
+  }
+
   logAuditAction({
     action: 'CLOSE_FINANCIAL_YEAR',
     entityType: 'financial_year',
@@ -1027,6 +1560,8 @@ export async function closeFinancialYear(id, options = {}) {
       closingVoucherNo,
       netProfitLoss: audit.netProfitLoss,
       totalCashAndBank: audit.totalCashAndBank,
+      unsettledWorkersCarried: audit.unsettledPayrollCarryOver.workersCount,
+      unsettledNetPayableCarried: audit.unsettledPayrollCarryOver.totalNetPayable,
       nextYearId: nextYearRecord?.id || null,
       closedBy,
       closingNotes
@@ -1132,20 +1667,8 @@ export async function recalculateOpeningSnapshot(yearId) {
 
   const audit = await getPreCloseAuditSummary(prevYear.id);
   const now = new Date().toISOString();
-  const accOpeningMap = {};
-  Object.entries(audit.accountClosingBalances).forEach(([accId, info]) => {
-    accOpeningMap[accId] = roundCurrency(Number(info.balance) || 0);
-  });
-
   const shortCode = getShortYearCode(fy);
-  const updatedSnapshot = {
-    sourceYearId: prevYear.id,
-    sourceYearTitle: prevYear.title,
-    carriedAt: now,
-    accountOpeningBalances: accOpeningMap,
-    retainedEarningsOpening: audit.retainedEarningsAfter,
-    needsRecalc: prevYear.status !== 'closed'
-  };
+  const updatedSnapshot = buildOpeningPayloadFromAudit(prevYear, audit, now, prevYear.status !== 'closed');
 
   await db.financialYears.update(yearId, {
     openingVoucherNo: fy.openingVoucherNo || `OP-${shortCode}-001`,
@@ -1154,6 +1677,10 @@ export async function recalculateOpeningSnapshot(yearId) {
   });
 
   await pushAllFinancialYearsToCloud();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('workshop-financial-years-sync'));
+    window.dispatchEvent(new CustomEvent('karsync:accounting-sync'));
+  }
   return await db.financialYears.get(yearId);
 }
 
